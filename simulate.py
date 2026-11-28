@@ -23,15 +23,19 @@ Replies with buttons are shown like:
     [2] ...
 """
 import json
+import os
 import sqlite3
 import time
 import uuid
 from pathlib import Path
 
 import httpx
+from dotenv import load_dotenv
+
+load_dotenv()  # so this tool reads the same database as the server
 
 SERVER_URL = "http://127.0.0.1:8000/webhook"
-DB_PATH = "dukaandost.db"
+DB_PATH = os.getenv("DB_PATH") or "dukaandost.db"
 FAKE_PHONE = "919999999999"  # pretend shop owner's number
 
 

@@ -17,7 +17,9 @@ GRAPH_API_VERSION = os.getenv("GRAPH_API_VERSION", "v25.0")
 
 # SIMULATE=true -> replies are NOT sent to Meta; they are saved locally so
 # simulate.py can show them in your terminal. Use this while WhatsApp is locked.
-SIMULATE = os.getenv("SIMULATE", "false").lower() == "true"
+# It is the DEFAULT, so the app starts with no .env file and no keys. Set
+# SIMULATE=false (with the three tokens above) to talk to real WhatsApp.
+SIMULATE = (os.getenv("SIMULATE") or "true").strip().lower() == "true"
 
 # Stop early with a clear message if something is missing,
 # instead of failing later with a confusing error.

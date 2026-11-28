@@ -1,0 +1,20 @@
+# Start the app with:  docker compose up --build
+# It needs no .env file and no keys. If a .env file exists, Compose reads it to
+# fill in the ${...} values below.
+services:
+  app:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      SIMULATE: "true"                 # practice mode: nothing is sent to WhatsApp
+      EXTRACTION_ENGINE: ${EXTRACTION_ENGINE:-hosted}
+      SPEECH_ENGINE: ${SPEECH_ENGINE:-hosted}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      DB_PATH: /data/getlekka.db
+      AUDIO_DIR: /data/audio
+    volumes:
+      - getlekka-data:/data            # keeps the credit book between restarts
+
+volumes:
+  getlekka-data:

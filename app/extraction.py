@@ -39,7 +39,7 @@ Settings (all optional, read from .env - see .env.example):
     EXTRACTION_ENGINE        local | hosted             (default: local)
     OLLAMA_URL               where Ollama runs          (default: http://localhost:11434)
     OLLAMA_MODEL             which local model          (default: llama3.1)
-    EXTRACTION_HOSTED_MODEL  hosted model name          (default: gemini-2.5-flash,
+    EXTRACTION_HOSTED_MODEL  hosted model name          (default: gemini-3.5-flash-lite,
                              check Google's current model list)
     GEMINI_API_KEY           same key as speech.py (hosted engine only)
     SPEECH_LANGUAGE          kn | hi | en               (shared with speech.py)
@@ -466,7 +466,7 @@ class HostedEngine(ExtractionEngine):
 
     def __init__(self, api_key: str | None = None, model: str | None = None, client=None):
         self.api_key = api_key if api_key is not None else os.getenv("GEMINI_API_KEY", "")
-        self.model = model or os.getenv("EXTRACTION_HOSTED_MODEL", "gemini-2.5-flash")
+        self.model = model or os.getenv("EXTRACTION_HOSTED_MODEL", "gemini-3.5-flash-lite")
         self._client = client   # tests pass a fake client here
 
     def _get_client(self):
@@ -491,7 +491,8 @@ class HostedEngine(ExtractionEngine):
         response = client.models.generate_content(
             model=self.model,
             contents=prompt,
-            config={"response_mime_type": "application/json", "temperature": 0},
+            # No temperature: Google has deprecated it for Gemini 3.5 models.
+            config={"response_mime_type": "application/json"},
         )
         return response.text or ""   # text can be None when the service returns nothing
 

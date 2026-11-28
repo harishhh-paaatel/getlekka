@@ -1,0 +1,7 @@
+.git
+.env
+*.db
+audio/
+eval/
+tests/
+**/__pycache__

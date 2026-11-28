@@ -15,10 +15,18 @@ Balances are NEVER stored. They are always calculated from `entries`,
 so they can never get out of sync.
 """
 import json
+import os
 import sqlite3
 from datetime import datetime, timezone
+from pathlib import Path
 
-DB_PATH = "dukaandost.db"  # the whole database is this one file (tests change this)
+from dotenv import load_dotenv
+
+load_dotenv()  # read .env so DB_PATH below can be set there
+
+# The whole database is this one file. Set DB_PATH to keep it somewhere else
+# (Docker keeps it on a volume). Tests change this variable.
+DB_PATH = os.getenv("DB_PATH") or "dukaandost.db"
 
 
 def _now() -> str:
@@ -40,6 +48,7 @@ def connect() -> sqlite3.Connection:
 
 def init_db() -> None:
     """Create all tables if they don't exist yet. Safe to run many times."""
+    Path(DB_PATH).parent.mkdir(parents=True, exist_ok=True)   # SQLite will not create folders
     with connect() as conn:
         conn.executescript(
             """

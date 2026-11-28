@@ -1,7 +1,6 @@
+# What the app needs to run (this is what the Docker image installs).
 fastapi
 uvicorn[standard]
 httpx
 python-dotenv
-pytest
-faster-whisper
 google-genai

@@ -615,13 +615,13 @@ def test_hosted_returns_the_models_reply():
     assert engine.complete("PROMPT") == reply("dues")
 
 
-def test_hosted_request_asks_for_json_with_no_creativity():
+def test_hosted_request_asks_for_json():
     client = FakeClient()
     extraction.HostedEngine(api_key="k", model="m2", client=client).complete("PROMPT")
     request = client.requests[0]
     assert request["model"] == "m2"
     assert request["contents"] == "PROMPT"
-    assert request["config"] == {"response_mime_type": "application/json", "temperature": 0}
+    assert request["config"] == {"response_mime_type": "application/json"}   # no deprecated temperature
 
 
 def test_hosted_model_is_a_setting(monkeypatch):

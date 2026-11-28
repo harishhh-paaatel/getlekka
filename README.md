@@ -35,10 +35,19 @@ flow, the golden rules, the file guide and what is still open.
 
 ## Quick start
 
-Requires Python 3.12.
+Start it with Docker (no keys and no `.env` file needed):
 
 ```bash
-pip install -r requirements.txt
+docker compose up --build
+```
+
+The server listens on port 3000. There is no web page yet, and understanding messages
+needs a `GEMINI_API_KEY` (put it in `.env`).
+
+To work on the code (Python 3.12):
+
+```bash
+pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
@@ -62,8 +71,8 @@ python -m app.evaluate --stage text --engine hosted            # accuracy on the
 python -m app.usage                                            # how a shop is using it
 ```
 
-Local engines need `faster-whisper` and [Ollama](https://ollama.com) with a model;
-hosted engines need `GEMINI_API_KEY` in `.env`.
+Local engines need `pip install -r requirements-local.txt` and
+[Ollama](https://ollama.com) with a model; hosted engines need `GEMINI_API_KEY` in `.env`.
 
 ## Project layout
 

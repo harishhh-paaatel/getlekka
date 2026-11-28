@@ -27,7 +27,7 @@ Settings (all optional, read from .env - see .env.example):
     WHISPER_DEVICE        auto | cpu | cuda              (default: auto)
     WHISPER_COMPUTE_TYPE  auto | int8 | float16 ...      (default: auto)
     GEMINI_API_KEY        your key (hosted engine only; never paste it in chat)
-    SPEECH_HOSTED_MODEL   the hosted model name          (default: gemini-2.5-flash,
+    SPEECH_HOSTED_MODEL   the hosted model name          (default: gemini-3.5-flash-lite,
                           check Google's current model list before relying on it)
 
 Privacy note: with the hosted engine a customer's voice note (which may name
@@ -169,7 +169,7 @@ class HostedEngine(SpeechEngine):
 
     def __init__(self, api_key: str | None = None, model: str | None = None, client=None):
         self.api_key = api_key if api_key is not None else os.getenv("GEMINI_API_KEY", "")
-        self.model = model or os.getenv("SPEECH_HOSTED_MODEL", "gemini-2.5-flash")
+        self.model = model or os.getenv("SPEECH_HOSTED_MODEL", "gemini-3.5-flash-lite")
         self._client = client  # tests pass a fake client here
 
     def _get_client(self):

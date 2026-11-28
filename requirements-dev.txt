@@ -1,0 +1,3 @@
+# For working on the code: the app plus the test tool.
+-r requirements.txt
+pytest

@@ -36,7 +36,7 @@ import dataclasses
 import functools
 import re
 import threading
-from datetime import date
+from datetime import date, timedelta
 
 from app import extraction, ledger, matching, questions, replies, speech
 from app.extraction import ExtractedEntry, ExtractionError
@@ -48,7 +48,17 @@ from app.speech import SpeechError
 CANCEL_WORDS = {"ಬೇಡ", "ಬೇಡಾ", "cancel", "no"}
 
 MAX_NAME_CHARS = 40   # a longer message is not a name; treat it as a normal note
-MAX_NAME_WORDS = 5
+MAX_NAME_WORDS = 4
+NAME_QUESTION_LASTS = timedelta(minutes=10)   # after this, a message is no longer taken as the name
+
+# A message with one of these words is about money, a question or a command, so it
+# is not a name. A "start" matches the beginning of a word (Kannada adds endings).
+NOT_NAME_WORDS = {"ಸಾಲ", "ಉದ್ರಿ", "ಬಾಕಿ", "ಪಾವತಿ", "ಕೊಟ್ರು", "ಕೊಟ್ಟರು", "ರೂಪಾಯಿ", "ಜಮಾ", "ಪಟ್ಟಿ",
+                  "how", "much", "who", "owes", "owe", "balance", "credit", "paid", "payment", "undo",
+                  "cancel", "delete", "different", "cash", "sale", "rupees", "list", "dues"}
+NOT_NAME_STARTS = ("ಎಷ್ಟ", "ಯಾರ", "ರದ್ದು", "ತೆಗೆ", "ಕ್ಯಾನ್ಸಲ್", "ಬೇರೆ", "ಕೊಡಬೇಕ", "ಕೊಡ್ತ", "ಕೊಡುತ್ತ",
+                   "ವಾಪಸ್", "ಕ್ಯಾಶ್", "ನಗದು", "ಮಾರಾಟ")
+NAME_PUNCTUATION = " .,!?\"'“”‘’"
 
 # How many options each kind of question has (checked before an answer is accepted).
 # choose_customer is missing on purpose: its number of options varies per question.
@@ -155,23 +165,36 @@ def _handle_utterance(shop_id, text, *, source, message_id, audio_path, stt, tod
         if question is not None:
             return _answer_question(shop_id, question, int(text), today)
 
-    # While "what shall I call him?" is open, a short message is the name.
+    # While "what shall I call him?" is open, a message that is clearly a name answers it.
+    questions.cancel_older_than(shop_id, "new_name", NAME_QUESTION_LASTS)
     name_question = questions.latest_open_question(shop_id, ("new_name",))
-    if name_question is not None and _looks_like_a_name(text):
-        return _answer_new_name(shop_id, name_question, text, today)
+    if name_question is not None:
+        old_name = name_question["payload"]["old_name"]
+        if text.lower() in CANCEL_WORDS or _looks_like_new_name(text, old_name):
+            return _answer_new_name(shop_id, name_question, text)
 
     return _process(shop_id, text, source, message_id, audio_path, stt, today)
 
 
-def _looks_like_a_name(text: str) -> bool:
-    """Short, no digits: 'ಹಾಲು ಸುರೇಶ್' is a name; a whole sentence with an amount is not."""
-    return (len(text) <= MAX_NAME_CHARS
-            and len(text.split()) <= MAX_NAME_WORDS
-            and not any(ch.isdigit() for ch in text))
+def _looks_like_new_name(text: str, old_name: str) -> bool:
+    """
+    Is this message the new name for `old_name`? It must be short, have no digits
+    and no money, question or command word, and include the old name, as in
+    'ಹಾಲು ಸುರೇಶ್' for 'ಸುರೇಶ್'. Anything else is read as a normal note: putting
+    someone's money under a sentence is far worse than asking for the name again.
+    """
+    words = ledger.clean_name(text.strip(NAME_PUNCTUATION)).split()
+    if (not words or len(text) > MAX_NAME_CHARS or len(words) > MAX_NAME_WORDS
+            or any(ch.isdigit() for ch in text)):
+        return False
+    if any(word in NOT_NAME_WORDS or word.startswith(NOT_NAME_STARTS) for word in words):
+        return False
+    return matching.shares_word(" ".join(words), ledger.clean_name(old_name))
 
 
 def _process(shop_id, text, source, message_id, audio_path, stt, today) -> list[Reply]:
     """Understand a normal note and act on it."""
+    today = today or extraction.today_in_india()    # "Friday" is counted from the day of the note
     try:
         result = extraction.extract(text, today=today)
     except ExtractionError as err:
@@ -194,11 +217,20 @@ def _process(shop_id, text, source, message_id, audio_path, stt, today) -> list[
     if result.intent == "dues":
         return [replies.dues(ledger.get_all_dues(shop_id))]
     if result.intent == "undo":
-        undone = ledger.undo_last_batch(shop_id)
-        return [replies.undone(undone["entries"]) if undone else Reply(replies.NOTHING_TO_UNDO)]
+        return _undo_last(shop_id)
     if result.intent == "different_person":
         return _ask_new_name(shop_id, result.customer)
     return [Reply(replies.UNCLEAR)]
+
+
+def _undo_last(shop_id: int) -> list[Reply]:
+    """The owner said "undo": cancel the most recent note, written or still waiting."""
+    waiting = ledger.batch_waiting_after_last_entry(shop_id)
+    if waiting is not None:
+        entries = ledger.undo_batch(shop_id, waiting)["entries"]
+        return [replies.undone(entries) if entries else Reply(replies.WAITING_NOTE_CANCELLED)]
+    undone = ledger.undo_last_batch(shop_id)
+    return [replies.undone(undone["entries"]) if undone else Reply(replies.NOTHING_TO_UNDO)]
 
 
 def _log_failure(shop_id, source, message_id, audio_path, transcript, meta, raw=None) -> None:
@@ -344,7 +376,8 @@ def _ask_kind(shop_id, batch_id, rejected, today) -> Reply | None:
     probe = extraction.check_entry({**rejected.raw, "kind": "credit"}, today)
     if not isinstance(probe, ExtractedEntry):
         return None
-    qid = questions.create_question(shop_id, batch_id, "choose_kind", {"raw": rejected.raw})
+    qid = questions.create_question(shop_id, batch_id, "choose_kind",
+                                    {"raw": rejected.raw, "today": today.isoformat()})
     return replies.ask_kind(qid, probe.customer, probe.amount)
 
 
@@ -398,7 +431,11 @@ def _answer_question(shop_id, question, option, today) -> list[Reply]:
 
     if kind == "choose_kind":
         chosen_kind = ("credit", "payment")[option - 1]
-        entry = extraction.check_entry({**payload["raw"], "kind": chosen_kind}, today)
+        # "Friday" means the Friday after the NOTE, however late the answer comes.
+        # (Questions saved by an older version have no date: count from today.)
+        noted = payload.get("today")
+        noted = date.fromisoformat(noted) if noted else today or extraction.today_in_india()
+        entry = extraction.check_entry({**payload["raw"], "kind": chosen_kind}, noted)
         if not isinstance(entry, ExtractedEntry):
             return [replies.not_understood_reply([(payload["raw"], entry.reason)])]
         return _finish(shop_id, batch_id, [entry])
@@ -412,14 +449,14 @@ def _finish(shop_id, batch_id, entries, *, skip_matching=False) -> list[Reply]:
     return ([replies.receipt(saved, batch_id)] if saved else []) + asked
 
 
-def _answer_new_name(shop_id, question, text, today) -> list[Reply]:
+def _answer_new_name(shop_id, question, text) -> list[Reply]:
     """The owner told us what to call the 'different' person (or said never mind)."""
     if text.strip().lower() in CANCEL_WORDS:
         questions.claim_question(shop_id, question["id"])
         return [Reply(replies.LEFT_AS_IS)]
 
     payload, batch_id = question["payload"], question["batch_id"]
-    new_name = matching.tidy_name(text)
+    new_name = matching.tidy_name(text.strip(NAME_PUNCTUATION))
     if ledger.clean_name(new_name) == ledger.clean_name(payload["old_name"]):
         return [Reply(replies.NAME_TAKEN_BY_SAME)]            # the question stays open
     if not ledger.is_batch_active(shop_id, batch_id):

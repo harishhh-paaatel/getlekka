@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from app import db, evaluate, extraction, ledger, pipeline, web
+from app import db, evaluate, extraction, ledger, pipeline, replies, web
 
 TODAY = date(2026, 11, 20)
 CASES = Path(__file__).resolve().parent.parent / "eval" / "kannada_cases.json"
@@ -178,4 +178,10 @@ def test_the_page_examples_all_work_from_top_to_bottom(tmp_path, monkeypatch, la
     assert first_buttons[4] == ["Yes, save", "No"]
     assert said[5][0].english == f"{suresh} owes ₹450"
     assert ramesh in said[6][0].text and suresh in said[6][0].text
-    assert said[7][0].english.startswith("↩️ Undone:")
+    # The questions above were never answered, so "undo" cancels the newest of them,
+    assert replies.english_for(said[7][0]).startswith("↩️ Cancelled the note that was waiting")
+    # and a visitor who keeps saying it works back to what was actually written.
+    undo = web.SAMPLES[language][7]["text"]
+    for _ in range(2):
+        pipeline.handle_text(shop, undo, today=TODAY)
+    assert pipeline.handle_text(shop, undo, today=TODAY)[0].english.startswith("↩️ Undone:")

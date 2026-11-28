@@ -80,6 +80,12 @@ def could_be_same_person(key_a: str, key_b: str) -> bool:
     return SequenceMatcher(None, key_a, key_b).ratio() >= NEAR_MATCH_RATIO
 
 
+def shares_word(key_a: str, key_b: str) -> bool:
+    """Do two cleaned names have a word in common, allowing a slightly different spelling?"""
+    return any(SequenceMatcher(None, a, b).ratio() >= NEAR_MATCH_RATIO
+               for a in key_a.split() for b in key_b.split())
+
+
 def find_candidates(shop_id: int, spoken_name: str) -> list[str]:
     """
     Existing customers who could be the person the owner named, EXCLUDING an

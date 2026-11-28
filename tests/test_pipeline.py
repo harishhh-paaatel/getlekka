@@ -707,3 +707,121 @@ def test_a_spoken_number_answers_a_question(shop, ai, audio):
     answer = pipeline._handle_utterance(shop, "1", source="voice", message_id=None,
                                         audio_path=audio, stt=None, today=TODAY)
     assert "• Suresh tailor — ₹650 ಸಾಲ" in answer[0].text
+
+
+# ===========================================================================
+# A due day with no "credit" or "payment" word (this once crashed in real use,
+# where no date is passed in)
+# ===========================================================================
+
+def unknown_with_due(customer="ಸುರೇಶ್", amount=500):
+    return {**credit(customer, amount, due="friday"), "kind": "unknown"}
+
+
+def test_an_unknown_kind_with_a_due_day_asks_without_crashing(shop, ai):
+    ai.script["x"] = ai_reply("entries", [credit("ರಾಜು", 200), unknown_with_due()])
+    out = pipeline.handle_text(shop, "x")                       # no `today`, as in main.py
+    assert out[0].text.startswith(replies.SAVED_HEADER)
+    assert titles(out[1]) == ["ಸಾಲ", "ಪಾವತಿ"]
+    done = pipeline.handle_button(shop, ids(out[1])[0])         # no `today` either
+    assert done[0].text.startswith(replies.SAVED_HEADER) and balance(shop, "ಸುರೇಶ್") == 500
+
+
+def test_the_due_day_counts_from_the_day_of_the_note_not_of_the_answer(shop, ai):
+    out = say(shop, ai, "x", ai_reply("entries", [unknown_with_due()]))      # Friday 20th
+    pipeline.handle_button(shop, ids(out[0])[0], today=date(2026, 11, 30))   # answered ten days later
+    assert entry_rows(shop)[0]["due_date"] == "2026-11-27"
+
+
+# ===========================================================================
+# While "what shall I call them?" is open, only a name may answer it
+# ===========================================================================
+
+@pytest.fixture
+def name_question(shop, ai):
+    say(shop, ai, "one", ai_reply("entries", [credit("ಸುರೇಶ್", 650)]))
+    say(shop, ai, "different", ai_reply("different_person", customer="ಸುರೇಶ್"))
+
+
+@pytest.mark.parametrize("text, answer", [
+    ("ಸುರೇಶ್ ಎಷ್ಟು ಬಾಕಿ ಇದೆ", ai_reply("balance", customer="ಸುರೇಶ್")),
+    ("ಸುರೇಶ್ ಬಾಕಿ", ai_reply("balance", customer="ಸುರೇಶ್")),
+    ("ಯಾರ್ಯಾರು ಎಷ್ಟೆಷ್ಟು ಬಾಕಿ ಕೊಡಬೇಕು", ai_reply("dues")),
+    ("ರಮೇಶ್ ಗೆ ನೂರು ರೂಪಾಯಿ ಸಾಲ", ai_reply("unclear")),
+    ("ಸುರೇಶ್ ಗೆ ನೂರು ಸಾಲ", ai_reply("unclear")),
+    ("ನಾಳೆ ಮಳೆ ಬರಬಹುದು", ai_reply("unclear")),
+    ("how much does Suresh owe", ai_reply("unclear")),
+])
+def test_other_messages_are_not_taken_as_the_new_name(shop, ai, name_question, text, answer):
+    say(shop, ai, text, answer)
+    assert ai.calls[-1] == text                                  # it was read as a normal note
+    assert balance(shop, "ಸುರೇಶ್") == 650
+    assert [c["name"] for c in ledger.list_customers(shop)] == ["ಸುರೇಶ್"]
+
+
+def test_a_spoken_undo_is_not_taken_as_the_new_name(shop, ai, name_question):
+    out = say(shop, ai, "ಕೊನೇದು ತೆಗೆದುಬಿಡು", ai_reply("undo"))
+    assert out[0].text.startswith(replies.UNDONE_HEADER)
+    assert balance(shop, "ಸುರೇಶ್") == 0 and questions.open_questions(shop) == []
+
+
+@pytest.mark.parametrize("said, stored", [
+    ("ಹಾಲು ಸುರೇಶ್.", "ಹಾಲು ಸುರೇಶ್"),
+    ("ಸುರೇಶ್ ಟೈಲರ್", "ಸುರೇಶ್ ಟೈಲರ್"),
+    ("ಹಾಲು ಸುರೇಶ", "ಹಾಲು ಸುರೇಶ"),                                  # heard without the final ್
+])
+def test_a_name_that_includes_the_old_one_is_accepted(shop, ai, name_question, said, stored):
+    pipeline.handle_text(shop, said, today=TODAY)
+    assert balance(shop, stored) == 650 and balance(shop, "ಸುರೇಶ್") == 0
+
+
+def test_the_name_question_expires(shop, ai, name_question):
+    with db.connect() as conn:
+        conn.execute("UPDATE pending_questions SET created_at = '2000-01-01T00:00:00+00:00'")
+    say(shop, ai, "ಹಾಲು ಸುರೇಶ್", ai_reply("unclear"))
+    assert balance(shop, "ಸುರೇಶ್") == 650 and questions.open_questions(shop) == []
+
+
+# ===========================================================================
+# "Undo" right after a note that is only waiting for an answer
+# ===========================================================================
+
+@pytest.mark.parametrize("waiting", [credit("ಸುರೇಶ್", 150000), {**credit("ಸುರೇಶ್", 500), "kind": "unknown"}])
+def test_undo_cancels_the_waiting_note_not_an_older_one(shop, ai, waiting):
+    say(shop, ai, "old", ai_reply("entries", [credit("ರಾಜು", 900)]))
+    question = say(shop, ai, "new", ai_reply("entries", [waiting]))[0]
+    out = say(shop, ai, "undo", ai_reply("undo"))
+    assert out == [Reply(replies.WAITING_NOTE_CANCELLED)]
+    assert balance(shop, "ರಾಜು") == 900 and questions.open_questions(shop) == []
+    assert tap(shop, ids(question)[0]) == [Reply(replies.ALREADY_ANSWERED)]
+    assert balance(shop, "ಸುರೇಶ್") == 0
+
+
+def test_a_second_undo_then_cancels_the_older_note(shop, ai):
+    say(shop, ai, "old", ai_reply("entries", [credit("ರಾಜು", 900)]))
+    say(shop, ai, "new", ai_reply("entries", [credit(amount=150000)]))
+    say(shop, ai, "undo", ai_reply("undo"))
+    out = say(shop, ai, "undo again", ai_reply("undo"))
+    assert out[0].text.startswith(replies.UNDONE_HEADER) and balance(shop, "ರಾಜು") == 0
+
+
+def test_undo_with_only_a_waiting_note(shop, ai):
+    say(shop, ai, "new", ai_reply("entries", [credit(amount=150000)]))
+    assert say(shop, ai, "undo", ai_reply("undo")) == [Reply(replies.WAITING_NOTE_CANCELLED)]
+    assert say(shop, ai, "undo again", ai_reply("undo")) == [Reply(replies.NOTHING_TO_UNDO)]
+
+
+def test_undo_after_a_newer_note_was_written_cancels_that_one(shop, ai):
+    say(shop, ai, "waiting", ai_reply("entries", [credit(amount=150000)]))
+    say(shop, ai, "written", ai_reply("entries", [credit("ರಾಜು", 900)]))
+    out = say(shop, ai, "undo", ai_reply("undo"))
+    assert out[0].text.startswith(replies.UNDONE_HEADER) and balance(shop, "ರಾಜು") == 0
+    assert len(questions.open_questions(shop)) == 1             # the older question is untouched
+
+
+def test_undo_after_answering_an_old_question_cancels_what_was_just_written(shop, ai):
+    question = say(shop, ai, "waiting", ai_reply("entries", [credit(amount=150000)]))[0]
+    say(shop, ai, "written", ai_reply("entries", [credit("ರಾಜು", 900)]))
+    tap(shop, ids(question)[0])
+    say(shop, ai, "undo", ai_reply("undo"))
+    assert balance(shop, "ಸುರೇಶ್") == 0 and balance(shop, "ರಾಜು") == 900

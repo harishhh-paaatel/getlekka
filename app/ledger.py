@@ -452,6 +452,35 @@ def undo_last_batch(shop_id: int) -> dict | None:
         return {"batch_id": batch_id, "entries": _cancel_batch(conn, shop_id, batch_id)}
 
 
+def batch_waiting_after_last_entry(shop_id: int) -> int | None:
+    """
+    A note that is still waiting for an answer, when the question about it is
+    MORE RECENT than the last thing written in the book. A spoken "undo" then
+    means that note, not an older one. None if there is no such note.
+    """
+    with db.connect() as conn:
+        question = conn.execute(
+            "SELECT q.created_at, q.batch_id FROM pending_questions q "
+            "JOIN batches b ON b.id = q.batch_id AND b.status = 'active' "
+            "WHERE q.shop_id = ? AND q.status = 'open' "
+            "ORDER BY q.created_at DESC, q.batch_id DESC LIMIT 1",
+            (shop_id,),
+        ).fetchone()
+        if question is None:
+            return None
+        entry = conn.execute(
+            "SELECT created_at, batch_id FROM entries "
+            "WHERE shop_id = ? AND status = 'active' ORDER BY id DESC LIMIT 1",
+            (shop_id,),
+        ).fetchone()
+    if entry is not None:
+        # The batch number settles it if both happened in the same instant.
+        written = (entry["created_at"], entry["batch_id"] or 0)
+        if question["batch_id"] == entry["batch_id"] or (question["created_at"], question["batch_id"]) < written:
+            return None
+    return question["batch_id"]
+
+
 def undo_batch(shop_id: int, batch_id: int) -> dict | None:
     """
     Cancel ONE specific voice note: what the Undo button under a receipt does.

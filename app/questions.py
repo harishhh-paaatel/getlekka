@@ -21,6 +21,7 @@ with an answer is decided in pipeline.py.
 from __future__ import annotations
 
 import json
+from datetime import datetime, timedelta, timezone
 
 from app import db
 
@@ -80,6 +81,17 @@ def latest_open_question(shop_id: int, kinds: tuple[str, ...] | None = None) -> 
     """The NEWEST open question (the one the owner is most likely answering), or None."""
     questions = open_questions(shop_id, kinds)
     return questions[-1] if questions else None
+
+
+def cancel_older_than(shop_id: int, kind: str, age: timedelta) -> None:
+    """Cancel this shop's open questions of one kind that were asked longer ago than `age`."""
+    cutoff = (datetime.now(timezone.utc) - age).isoformat()     # same format as db._now()
+    with db.connect() as conn:
+        conn.execute(
+            "UPDATE pending_questions SET status = 'cancelled' "
+            "WHERE shop_id = ? AND kind = ? AND status = 'open' AND created_at < ?",
+            (shop_id, kind, cutoff),
+        )
 
 
 def claim_question(shop_id: int, question_id: int) -> bool:

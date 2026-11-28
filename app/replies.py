@@ -134,6 +134,7 @@ ALREADY_ANSWERED = "ಈ ಪ್ರಶ್ನೆಗೆ ಈಗಾಗಲೇ ಉತ್
 NOT_WRITTEN = "ಸರಿ, ಬರೆದಿಲ್ಲ."
 LEFT_AS_IS = "ಸರಿ, ಹಾಗೆಯೇ ಇರಲಿ."
 NOTHING_TO_UNDO = "ರದ್ದು ಮಾಡಲು ಏನೂ ಇಲ್ಲ."
+WAITING_NOTE_CANCELLED = "↩️ ನಿಮ್ಮ ಉತ್ತರಕ್ಕೆ ಕಾಯುತ್ತಿದ್ದ ಬರಹವನ್ನು ರದ್ದು ಮಾಡಿದ್ದೇನೆ. ಅದರಿಂದ ಏನೂ ಬರೆದಿರಲಿಲ್ಲ."
 NO_DUES = "ಯಾರಿಗೂ ಬಾಕಿ ಇಲ್ಲ 🎉"
 NO_RECENT_ENTRY = "ಬೇರೆ ಹೆಸರಿಗೆ ಬದಲಿಸಲು ಇತ್ತೀಚಿನ ಬರಹ ಸಿಗಲಿಲ್ಲ."
 NOTE_WAS_CANCELLED = "ಆ ಬರಹ ರದ್ದಾಗಿದೆ, ಆದ್ದರಿಂದ ಇದನ್ನು ಬರೆಯಲಿಲ್ಲ."
@@ -184,6 +185,8 @@ FIXED_ENGLISH = {
     NOT_WRITTEN: "OK, I did not write it.",
     LEFT_AS_IS: "OK, I left it as it was.",
     NOTHING_TO_UNDO: "There is nothing to undo.",
+    WAITING_NOTE_CANCELLED: "↩️ Cancelled the note that was waiting for your answer. "
+                            "Nothing had been written from it.",
     NO_DUES: "Nobody owes anything.",
     NO_RECENT_ENTRY: "I found no recent entry to move to another name.",
     NOTE_WAS_CANCELLED: "That note was cancelled, so I did not write this.",
@@ -379,9 +382,9 @@ def ask_kind(question_id: int, customer: str, amount: int) -> Reply:
 def ask_new_name(question_id: int, old_name: str, entries_text: str) -> Reply:
     """'What should I call this other person?' (the "different Suresh" repair)."""
     text = (f"ಸರಿ, ಇದು ಬೇರೆ “{old_name}” ({entries_text}). ಇವರನ್ನು ಏನೆಂದು ಬರೆಯಲಿ?\n"
-            f"ಹೆಸರು ಹೇಳಿ ಅಥವಾ ಬರೆಯಿರಿ, ಉದಾ: “ಹಾಲು {old_name}”.")
+            f"“{old_name}” ಜೊತೆಗೆ ಒಂದು ಗುರುತು ಸೇರಿಸಿ ಹೇಳಿ ಅಥವಾ ಬರೆಯಿರಿ, ಉದಾ: “ಹಾಲು {old_name}”.")
     english = (f"OK, this is a different “{old_name}” ({_in_english(entries_text)}). What should I call them?\n"
-               f"Type or say a name, for example “Milk {old_name}”.")
+               f"Type or say “{old_name}” with a word added, for example “Milk {old_name}”.")
     return Reply(text, _option_buttons(question_id, [NO_BUTTON], ["Never mind"]), english)
 
 

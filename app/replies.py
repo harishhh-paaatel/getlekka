@@ -55,8 +55,8 @@ def _shorten(text: str, limit: int) -> str:
     return text[:cut] + "…"
 
 
-# `english` is a short hint for the web page, so someone who cannot read Kannada
-# can follow along. It is never sent to WhatsApp and does not affect equality.
+# `english` is the same message in English, for the web page's English view.
+# It is never sent to WhatsApp and does not affect equality.
 
 @dataclass(frozen=True)
 class Button:
@@ -165,12 +165,19 @@ REJECT_TEXT = {
 
 
 # ---------------------------------------------------------------------------
-# English hints (web page only)
+# English wording (web page only)
 # ---------------------------------------------------------------------------
 
+HELP_EXAMPLES_ENGLISH = (
+    "Try saying:\n"
+    "• “Suresh 650 credit”\n"
+    "• “Ramesh paid 200”\n"
+    "• “How much does Suresh owe?”\n"
+    "• “Who owes me?”"
+)
 FIXED_ENGLISH = {
-    UNCLEAR: "Sorry, I did not understand. Try one of the examples.",
-    HEARD_NOTHING: "I heard nothing. Please say it again.",
+    UNCLEAR: f"Sorry, I did not understand 🙏\n{HELP_EXAMPLES_ENGLISH}",
+    HEARD_NOTHING: "I heard nothing 🙏 Please say it again.",
     TECH_PROBLEM: "Sorry, something went wrong. Please try again.",
     UNSUPPORTED: "I only understand voice and text messages.",
     ALREADY_ANSWERED: "That question was already answered or cancelled.",
@@ -180,7 +187,7 @@ FIXED_ENGLISH = {
     NO_DUES: "Nobody owes anything.",
     NO_RECENT_ENTRY: "I found no recent entry to move to another name.",
     NOTE_WAS_CANCELLED: "That note was cancelled, so I did not write this.",
-    NAME_TAKEN_BY_SAME: "That is the same name. Please give a different one, for example “ಹಾಲು ಸುರೇಶ್”.",
+    NAME_TAKEN_BY_SAME: "That is the same name. Please give a different one, for example “Milk Suresh”.",
 }
 
 _ENGLISH_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -198,7 +205,7 @@ _REJECT_ENGLISH = {
 
 
 def english_for(reply: Reply) -> str:
-    """The English hint for any reply ('' if we have none)."""
+    """The English version of any reply ('' if we have none)."""
     return reply.english or FIXED_ENGLISH.get(reply.text, "")
 
 
@@ -239,7 +246,7 @@ def receipt(saved: list[dict], batch_id: int, extra_lines: list[str] | None = No
     Each item of `saved`: {"kind", "customer", "amount", "due_date", "before", "after"}
     (before / after = the customer's balance around that entry; None for a cash sale).
     """
-    lines, english = [SAVED_HEADER], ["Saved:"]
+    lines, english = [SAVED_HEADER], ["✅ Saved"]
     for item in saved:
         line = f"• {describe_entry(item['kind'], item['customer'], item['amount'])}"
         hint = f"• {_entry_english(item['kind'], item['customer'], item['amount'])}"
@@ -263,7 +270,7 @@ def undone(entries: list[dict]) -> Reply:
         return Reply(NOTHING_TO_UNDO)
     lines = [UNDONE_HEADER]
     lines += [f"• {describe_entry(e['kind'], e['customer'], e['amount'])}" for e in entries]
-    english = ["Undone:"] + [f"• {_entry_english(e['kind'], e['customer'], e['amount'])}" for e in entries]
+    english = ["↩️ Undone:"] +[f"• {_entry_english(e['kind'], e['customer'], e['amount'])}" for e in entries]
     return Reply("\n".join(lines), english="\n".join(english))
 
 
@@ -290,14 +297,16 @@ def dues(items: list[tuple[str, int]]) -> Reply:
     """The 'who owes me' list, biggest first, with a total."""
     if not items:
         return Reply(NO_DUES)
-    lines = [DUES_HEADER]
-    for number, (name, amount) in enumerate(items[:LIST_LIMIT], start=1):
-        lines.append(f"{number}. {name} — {rupees(amount)}")
+    rows = [f"{number}. {name} — {rupees(amount)}"
+            for number, (name, amount) in enumerate(items[:LIST_LIMIT], start=1)]
+    lines, english = [DUES_HEADER, *rows], ["📒 Who owes you", *rows]
     if len(items) > LIST_LIMIT:
         lines.append(f"… ಮತ್ತು ಇನ್ನೂ {len(items) - LIST_LIMIT} ಜನ")
+        english.append(f"… and {len(items) - LIST_LIMIT} more")
     total = rupees(sum(amount for _, amount in items))
     lines.append(f"ಒಟ್ಟು ಬಾಕಿ: {total} ({len(items)} ಜನ)")
-    return Reply("\n".join(lines), english=f"Who owes you, biggest first. Total {total} from {len(items)}.")
+    english.append(f"Total owed: {total} ({len(items)} {'person' if len(items) == 1 else 'people'})")
+    return Reply("\n".join(lines), english="\n".join(english))
 
 
 def not_understood(rejected: list[tuple[object, str]]) -> str:
@@ -307,20 +316,24 @@ def not_understood(rejected: list[tuple[object, str]]) -> str:
     """
     lines = ["ಈ ಭಾಗ ಅರ್ಥವಾಗಲಿಲ್ಲ, ಮತ್ತೊಮ್ಮೆ ಹೇಳಿ:"]
     for raw, reason in rejected:
-        if isinstance(raw, dict):
-            parts = [str(raw[key]) for key in ("customer", "amount") if raw.get(key) is not None]
-            shown = _shorten(" ".join(parts), 40) if parts else "…"
-        else:
-            shown = "…"
-        lines.append(f"• {shown} ({REJECT_TEXT.get(reason, REJECT_TEXT['not_an_object'])})")
+        lines.append(f"• {_rejected_part(raw)} ({REJECT_TEXT.get(reason, REJECT_TEXT['not_an_object'])})")
     return "\n".join(lines)
 
 
+def _rejected_part(raw: object) -> str:
+    """The name and amount we did catch from a part we could not use."""
+    if not isinstance(raw, dict):
+        return "…"
+    parts = [str(raw[key]) for key in ("customer", "amount") if raw.get(key) is not None]
+    return _shorten(" ".join(parts), 40) if parts else "…"
+
+
 def not_understood_reply(rejected: list[tuple[object, str]]) -> Reply:
-    """not_understood() as a Reply, with its English hint."""
-    reasons = ", ".join(_REJECT_ENGLISH.get(reason, "not understood") for _, reason in rejected)
-    return Reply(not_understood(rejected),
-                 english=f"I did not understand this part ({reasons}). Please say it again.")
+    """not_understood() as a Reply, with its English version."""
+    english = ["I did not understand this part, please say it again:"]
+    english += [f"• {_rejected_part(raw)} ({_REJECT_ENGLISH.get(reason, 'not understood')})"
+                for raw, reason in rejected]
+    return Reply(not_understood(rejected), english="\n".join(english))
 
 
 # ---------------------------------------------------------------------------
@@ -368,7 +381,7 @@ def ask_new_name(question_id: int, old_name: str, entries_text: str) -> Reply:
     text = (f"ಸರಿ, ಇದು ಬೇರೆ “{old_name}” ({entries_text}). ಇವರನ್ನು ಏನೆಂದು ಬರೆಯಲಿ?\n"
             f"ಹೆಸರು ಹೇಳಿ ಅಥವಾ ಬರೆಯಿರಿ, ಉದಾ: “ಹಾಲು {old_name}”.")
     english = (f"OK, this is a different “{old_name}” ({_in_english(entries_text)}). What should I call them?\n"
-               f"Type or say a name, for example “ಹಾಲು {old_name}”.")
+               f"Type or say a name, for example “Milk {old_name}”.")
     return Reply(text, _option_buttons(question_id, [NO_BUTTON], ["Never mind"]), english)
 
 

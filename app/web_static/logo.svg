@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none" role="img" aria-label="GetLekka">
+  <defs>
+    <linearGradient id="bubble" x1="8" y1="3" x2="38" y2="44" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#11694a"/>
+      <stop offset=".55" stop-color="#00462f"/>
+      <stop offset="1" stop-color="#002a1c"/>
+    </linearGradient>
+    <linearGradient id="wave" x1="32" y1="11" x2="42" y2="30" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffc463"/>
+      <stop offset="1" stop-color="#ee9a1f"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#bubble)" d="M16 3h16c7.2 0 13 5.8 13 13v8c0 7.2-5.8 13-13 13H21.6C18.4 42 13.6 44.4 7.5 45c2-2.700 2.900-6 2.700-9.600C5.9 33.1 3 28.9 3 24v-8C3 8.8 8.8 3 16 3z"/>
+  <path d="M6 15.500C6.800 9.800 11 5.500 17 5.200h14c5 .2 9 2.6 11 6.300" stroke="#fff" stroke-opacity=".16" stroke-width="1.100" stroke-linecap="round"/>
+  <g transform="translate(-1.3 0)">
+    <path d="M13 12H27M13 17.5H27M16 12h3c7 0 7 10.500 0 10.500h-3L25.500 31" stroke="#fff" stroke-width="3.400" stroke-linecap="round" stroke-linejoin="round"/>
+    <g stroke="url(#wave)" stroke-width="3.100" stroke-linecap="round">
+      <path d="M32 15.2Q35.6 20.500 32 25.800"/>
+      <path d="M37 11.600Q42.600 20.500 37 29.400"/>
+    </g>
+  </g>
+</svg>

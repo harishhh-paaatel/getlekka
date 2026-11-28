@@ -161,19 +161,21 @@ def test_auto_uses_the_demo_reader_only_without_a_key(monkeypatch, setting, key,
     assert extraction.engine_name() == expected
 
 
-def test_the_page_examples_all_work_from_top_to_bottom(tmp_path, monkeypatch):
+@pytest.mark.parametrize("language, suresh, ramesh", [("en", "Suresh", "Ramesh"), ("kn", "ಸುರೇಶ್", "ರಮೇಶ್")])
+def test_the_page_examples_all_work_from_top_to_bottom(tmp_path, monkeypatch, language, suresh, ramesh):
     monkeypatch.setattr(db, "DB_PATH", str(tmp_path / "test.db"))
     monkeypatch.setenv("EXTRACTION_ENGINE", "demo")
     db.init_db()
     shop = ledger.get_or_create_shop("919876543210")
 
-    said = [pipeline.handle_text(shop, sample["text"], today=TODAY) for sample in web.SAMPLES]
+    said = [pipeline.handle_text(shop, sample["text"], today=TODAY) for sample in web.SAMPLES[language]]
     first_buttons = [[b.english or b.title for out in replies_ for b in out.buttons] for replies_ in said]
 
     assert first_buttons[0] == ["Undo"] and first_buttons[1] == ["Undo"]
-    assert first_buttons[2] == ["ಸುರೇಶ್", "New customer"]          # which Suresh?
+    assert "due 27 Nov" in said[0][0].english
+    assert first_buttons[2] == [suresh, "New customer"]          # which Suresh?
     assert first_buttons[3] == ["Credit", "Payment"]
     assert first_buttons[4] == ["Yes, save", "No"]
-    assert said[5][0].english == "ಸುರೇಶ್ owes ₹450"
-    assert "ರಮೇಶ್" in said[6][0].text and "ಸುರೇಶ್" in said[6][0].text
-    assert said[7][0].english.startswith("Undone:")
+    assert said[5][0].english == f"{suresh} owes ₹450"
+    assert ramesh in said[6][0].text and suresh in said[6][0].text
+    assert said[7][0].english.startswith("↩️ Undone:")

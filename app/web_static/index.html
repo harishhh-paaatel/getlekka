@@ -3,47 +3,120 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#003423">
   <title>GetLekka: voice-first credit book</title>
-  <link rel="icon" href="data:,">
+  <link rel="icon" type="image/svg+xml" href="/static/logo.svg">
+  <!-- The website's fonts. Without internet the page falls back to system fonts. -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Kannada:wght@400;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap">
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <header>
-    <div>
-      <h1>GetLekka <span lang="kn">ಲೆಕ್ಕ</span></h1>
-      <p>A voice-first credit book (udhaar / saala / baaki) for small shops, Kannada first.</p>
+  <!-- data-i18n names the text in i18n.js; app.js fills it in the chosen language. -->
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="/">
+        <!-- Same drawing as logo.svg, inline so the sound waves can move while GetLekka is listening. -->
+        <svg class="logo" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="bubble" x1="8" y1="3" x2="38" y2="44" gradientUnits="userSpaceOnUse">
+              <stop offset="0" stop-color="#11694a"/><stop offset=".55" stop-color="#00462f"/><stop offset="1" stop-color="#002a1c"/>
+            </linearGradient>
+            <linearGradient id="wave" x1="32" y1="11" x2="42" y2="30" gradientUnits="userSpaceOnUse">
+              <stop offset="0" stop-color="#ffc463"/><stop offset="1" stop-color="#ee9a1f"/>
+            </linearGradient>
+          </defs>
+          <path fill="url(#bubble)" d="M16 3h16c7.2 0 13 5.8 13 13v8c0 7.2-5.8 13-13 13H21.6C18.4 42 13.6 44.4 7.5 45c2-2.7 2.9-6 2.7-9.600C5.9 33.1 3 28.9 3 24v-8C3 8.8 8.8 3 16 3z"/>
+          <path d="M6 15.500C6.800 9.800 11 5.500 17 5.200h14c5 .2 9 2.6 11 6.300" stroke="#fff" stroke-opacity=".16" stroke-width="1.100" stroke-linecap="round"/>
+          <g transform="translate(-1.3 0)">
+            <path d="M13 12H27M13 17.5H27M16 12h3c7 0 7 10.5 0 10.5h-3L25.5 31" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+            <g stroke="url(#wave)" stroke-width="3.1" stroke-linecap="round">
+              <path class="wave near" d="M32 15.2Q35.6 20.5 32 25.8"/>
+              <path class="wave far" d="M37 11.6Q42.6 20.5 37 29.4"/>
+            </g>
+          </g>
+        </svg>
+        <span class="wordmark">Get<span>Lekka</span></span>
+      </a>
+      <nav>
+        <a class="pill website" href="https://getlekka-site.vercel.app/" target="_blank" rel="noopener" data-i18n="website">Our website</a>
+        <div id="languages" class="languages" role="group" data-i18n-label="language" aria-label="Language">
+          <button type="button" data-language="en" lang="en">English</button>
+          <button type="button" data-language="kn" lang="kn">ಕನ್ನಡ</button>
+        </div>
+        <button id="reset" type="button" class="pill primary" data-i18n="newBook">New book</button>
+      </nav>
     </div>
-    <button id="reset" type="button" class="secondary">Start a new book</button>
   </header>
 
-  <p id="mode" class="mode" role="status">Checking the setup…</p>
+  <div class="hero">
+    <div class="wrap">
+      <div class="intro">
+        <div>
+          <p class="chip"><i></i><span data-i18n="chip"></span></p>
+          <h1><span data-i18n="headline">No more worrying about credit entries.</span> <mark data-i18n="headlineMark">Just say it.</mark></h1>
+          <p class="sub" data-i18n="sub"></p>
+        </div>
+        <ol class="steps">
+          <li><b>1</b><span><strong data-i18n="step1Title"></strong><span data-i18n="step1Text"></span></span></li>
+          <li><b>2</b><span><strong data-i18n="step2Title"></strong><span data-i18n="step2Text"></span></span></li>
+          <li><b>3</b><span><strong data-i18n="step3Title"></strong><span data-i18n="step3Text"></span></span></li>
+        </ol>
+      </div>
+    </div>
+  </div>
 
-  <main>
-    <section class="panel chat" aria-label="Chat">
-      <div id="messages" class="messages" aria-live="polite"></div>
-      <form id="composer">
-        <input id="text" type="text" maxlength="5000" autocomplete="off" aria-label="Message"
-               placeholder="Type here, for example: ಸುರೇಶ್ ಗೆ 650 ಸಾಲ">
-        <button id="send" type="submit">Send</button>
-        <button id="record" type="button" class="secondary">🎤 Record</button>
-      </form>
-      <details id="examples" open>
-        <summary>Examples (try them from top to bottom)</summary>
-        <div id="samples" class="samples"></div>
-      </details>
-    </section>
+  <div class="wrap content">
+    <p id="mode" class="mode" role="status" data-i18n="checking"></p>
 
-    <aside class="panel book" aria-label="Credit book">
-      <h2>Credit book</h2>
-      <h3>Who owes you</h3>
-      <ul id="dues"></ul>
-      <p id="total" class="total"></p>
-      <h3>Recent entries</h3>
-      <ul id="entries"></ul>
-      <p class="small">Nothing is deleted: undone entries are struck through.</p>
-    </aside>
-  </main>
+    <main>
+      <aside class="card examples" aria-labelledby="examples-title">
+        <h2 id="examples-title" data-i18n="tryIt"></h2>
+        <p class="note" data-i18n="tryNote"></p>
+        <ol id="samples" class="samples"></ol>
+      </aside>
 
+      <section class="phone" data-i18n-label="chatLabel" aria-label="Chat">
+        <div class="chat-head">
+          <img src="/static/logo.svg" alt="" width="40" height="40">
+          <div><strong>GetLekka</strong><small id="reader" data-i18n="connecting"></small></div>
+        </div>
+        <div id="messages" class="messages" aria-live="polite"></div>
+        <form id="composer">
+          <input id="text" type="text" maxlength="5000" autocomplete="off"
+                 data-i18n-label="message" data-i18n-placeholder="placeholder">
+          <button id="send" type="submit" class="round" data-i18n-label="send">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l16-8-6 16-2.5-6.5z"/></svg>
+          </button>
+          <button id="record" type="button" class="round mic" data-i18n-label="record">
+            <svg class="icon-mic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-5a3.5 3.5 0 0 0-7 0v5A3.5 3.5 0 0 0 12 15zm6-4a1 1 0 1 1 2 0 8 8 0 0 1-7 7.9V21a1 1 0 1 1-2 0v-2.1A8 8 0 0 1 4 11a1 1 0 1 1 2 0 6 6 0 0 0 12 0z"/></svg>
+            <svg class="icon-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+          </button>
+        </form>
+        <p id="record-hint" class="record-hint"></p>
+      </section>
+
+      <aside class="card book" aria-labelledby="book-title">
+        <h2 id="book-title" data-i18n="book"></h2>
+        <div class="stats">
+          <div class="stat primary"><span data-i18n="toCollect"></span><strong id="total">₹0</strong></div>
+          <div class="stat"><span data-i18n="customersOwing"></span><strong id="count">0</strong></div>
+        </div>
+        <h3 data-i18n="whoOwes"></h3>
+        <ul id="dues" class="dues"></ul>
+        <h3 data-i18n="recent"></h3>
+        <ul id="entries" class="entries"></ul>
+        <p class="note" data-i18n="bookNote"></p>
+      </aside>
+    </main>
+  </div>
+
+  <footer>
+    <div class="wrap" data-i18n="footer"></div>
+  </footer>
+
+  <script src="/static/i18n.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>

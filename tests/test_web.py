@@ -3,7 +3,9 @@ Tests for app/web.py: the web page and its API. The demo reader stands in for th
 AI, speech-to-text is faked, and nothing goes to the internet.
 Run with:   pytest -v
 """
+import json
 import os
+import re
 import threading
 import time
 
@@ -17,6 +19,7 @@ from app import db, ledger, main, pipeline, replies, speech, web
 ME = "a" * 32
 OTHER = "b" * 32
 WAV = b"RIFF\x24\x00\x00\x00WAVEfmt " + b"\x00" * 24
+KANNADA = re.compile("[ಀ-೿]")
 
 
 @pytest.fixture(autouse=True)
@@ -64,7 +67,7 @@ def test_the_front_page_is_the_app(client):
     assert response.headers["content-type"].startswith("text/html")
 
 
-@pytest.mark.parametrize("name", ["app.js", "style.css"])
+@pytest.mark.parametrize("name", ["app.js", "i18n.js", "style.css", "logo.svg"])
 def test_the_page_files_are_served(client, name):
     assert client.get(f"/static/{name}").status_code == 200
 
@@ -72,6 +75,32 @@ def test_the_page_files_are_served(client, name):
 def test_the_page_never_inserts_text_as_html():
     script = (web.STATIC_DIR / "app.js").read_text(encoding="utf-8")
     assert "innerHTML" not in script
+
+
+def page_strings():
+    script = (web.STATIC_DIR / "i18n.js").read_text(encoding="utf-8")
+    return json.loads(script.split("const STRINGS = ", 1)[1].rstrip().rstrip(";"))
+
+
+def test_both_languages_have_every_piece_of_text():
+    strings = page_strings()
+    assert set(strings) == {"en", "kn"}
+    assert strings["en"].keys() == strings["kn"].keys()
+    for key, english in strings["en"].items():
+        assert english and strings["kn"][key], key
+        assert not KANNADA.search(english), key                       # English view: no Kannada
+        assert KANNADA.search(strings["kn"][key]), key                # Kannada view: translated
+        placeholders = re.findall(r"\{\w+\}", english)
+        assert placeholders == re.findall(r"\{\w+\}", strings["kn"][key]), key
+
+
+def test_every_piece_of_text_the_page_asks_for_exists():
+    page = (web.STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    script = (web.STATIC_DIR / "app.js").read_text(encoding="utf-8")
+    wanted = set(re.findall(r'data-i18n(?:-label|-placeholder)?="(\w+)"', page))
+    wanted |= set(re.findall(r'\bt\("(\w+)"', script))
+    wanted |= {f"{part}{name}" for part in ("reader", "mode") for name in ("Demo", "Hosted", "Local")}
+    assert wanted - page_strings()["en"].keys() == set()
 
 
 def test_health(client):
@@ -85,7 +114,9 @@ def test_without_a_key_it_is_demo_mode_and_voice_says_why(client):
     assert status["reader"] == "demo" and status["typing_ready"] is True
     assert status["voice_ready"] is False
     assert status["voice_notice"] == "GEMINI_API_KEY is not set. Voice needs a key. Typing works in demo mode."
-    assert status["samples"] == list(web.SAMPLES)
+    assert status["voice_code"] == "voice_no_key" and status["typing_code"] == ""
+    assert status["samples"] == {name: list(samples) for name, samples in web.SAMPLES.items()}
+    assert len(web.SAMPLES["en"]) == len(web.SAMPLES["kn"])
 
 
 def test_with_a_key_it_is_ai_mode(client, monkeypatch):
@@ -98,6 +129,7 @@ def test_hosted_without_a_key_says_key_not_set(client, monkeypatch):
     monkeypatch.setenv("EXTRACTION_ENGINE", "hosted")
     result = say(client, "ಸುರೇಶ್ ಗೆ 650 ಸಾಲ")
     assert result["replies"] == [] and result["notice"].startswith("GEMINI_API_KEY is not set.")
+    assert result["notice_code"] == "typing_no_key"
 
 
 # ---------- chatting ----------
@@ -127,10 +159,24 @@ def test_which_suresh_is_asked_and_answered(client):
     assert {d["name"]: d["amount"] for d in book(client)["dues"]} == {"Suresh milk": 450, "Suresh tailor": 400}
 
 
-def test_every_reply_has_an_english_hint(client):
-    for sample in web.SAMPLES:
-        for reply in say(client, sample["text"])["replies"]:
+def test_in_english_nothing_the_visitor_sees_is_kannada(client):
+    """English examples, plus the replies that only happen off the happy path."""
+    extra = ["hello", "Ramesh bought rice 380", "Suresh 100 credit", "This is a different Suresh", "Suresh",
+             "cancel", "How much does Nobody owe?", "Undo", "Undo", "Undo", "Undo", "Who owes me?"]
+    for text in [sample["text"] for sample in web.SAMPLES["en"]] + extra:
+        for reply in say(client, text)["replies"]:
             assert reply["english"], reply["text"]
+            shown = [reply["english"], *(b["english"] or b["title"] for b in reply["buttons"])]
+            assert not any(KANNADA.search(words) for words in shown), (text, shown)
+
+
+def test_every_fixed_sentence_has_english():
+    fixed = [value for name, value in vars(replies).items()
+             if name.isupper() and isinstance(value, str) and KANNADA.search(value)
+             and name not in ("HELP_EXAMPLES", "SAVED_HEADER", "UNDONE_HEADER", "DUES_HEADER") and
+             not name.endswith("_BUTTON")]
+    missing = [text for text in fixed if text not in replies.FIXED_ENGLISH and text != replies.PRESS_BELOW]
+    assert fixed and missing == []
 
 
 def test_visitors_have_separate_books(client):
@@ -145,7 +191,7 @@ def test_one_visitor_cannot_undo_anothers_note(client):
 
 
 def test_a_crash_still_gets_an_answer(client, monkeypatch):
-    def explode(shop_id, text):
+    def explode(shop_id, text):  # noqa: ARG001
         raise RuntimeError("bug!")
     monkeypatch.setattr(pipeline, "handle_text", explode)
     assert say(client, "x")["replies"][0]["text"] == replies.TECH_PROBLEM
@@ -186,6 +232,26 @@ def test_a_recording_is_kept_heard_and_saved(client, voice_ready, tmp_path):
     assert book(client)["total"] == 650
     (saved,) = (tmp_path / "audio").iterdir()
     assert saved.suffix == ".wav" and saved.read_bytes() == WAV
+
+
+@pytest.mark.parametrize("chosen, expected", [("en", "en"), ("kn", "kn"), (None, None)])
+def test_voice_is_heard_in_the_chosen_language(client, monkeypatch, chosen, expected):
+    asked = []
+    monkeypatch.setattr(speech, "not_ready_reason", lambda: None)
+
+    def transcribe(path, language=None, engine=None):
+        asked.append(language)
+        return speech.Transcript(text="", engine="fake-stt", language="en", elapsed_seconds=0.1)
+
+    monkeypatch.setattr(speech, "transcribe", transcribe)
+    params = {"session_id": ME, **({"language": chosen} if chosen else {})}
+    client.post("/api/voice", params=params, content=WAV)
+    assert asked == [expected]
+
+
+def test_an_unknown_voice_language_is_refused(client, voice_ready):
+    response = client.post("/api/voice", params={"session_id": ME, "language": "fr"}, content=WAV)
+    assert response.status_code == 422
 
 
 def test_only_wav_recordings_are_accepted(client, voice_ready):

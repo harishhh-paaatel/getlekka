@@ -14,6 +14,10 @@ Each browser makes up a random session id and keeps it. That id is its shop
     POST /api/button   a tapped reply button      -> replies
     POST /api/voice    a recording (WAV bytes)    -> what was heard + replies
     GET  /api/book     who owes what, and recent entries
+
+The page offers English and Kannada. Every reply carries both (`english` and the
+Kannada `text`), so the page can switch language at any time. Notices carry a
+`code` the page can translate.
 """
 from __future__ import annotations
 
@@ -35,17 +39,34 @@ MAX_AUDIO_SECONDS = 60
 MAX_WAV_BYTES = 32_000 * MAX_AUDIO_SECONDS + 1024
 RECENT_ENTRIES = 20
 
+def _samples(*pairs: tuple[str, str]) -> tuple[dict, ...]:
+    return tuple({"text": text, "meaning": meaning} for text, meaning in pairs)
+
+
 # Sentences offered as one-tap examples, meant to be tried from top to bottom.
-SAMPLES = (
-    {"text": "ಸುರೇಶ್ ಗೆ 650 ಸಾಲ, ಶುಕ್ರವಾರ ಕೊಡ್ತಾರೆ", "meaning": "Suresh took ₹650 on credit, will pay Friday"},
-    {"text": "ರಮೇಶ್ ಗೆ 400 ಸಾಲ, ಸುರೇಶ್ 200 ಕೊಟ್ರು", "meaning": "Two entries: credit to Ramesh, Suresh paid ₹200"},
-    {"text": "ಸುರೇಶ 100 ಸಾಲ", "meaning": "A slightly different spelling: it asks which Suresh"},
-    {"text": "ಮಹೇಶ್ 500", "meaning": "No credit or payment word: it asks"},
-    {"text": "ಗೀತಾ ಗೆ 150000 ಸಾಲ", "meaning": "A very large amount: it asks you to confirm"},
-    {"text": "ಸುರೇಶ್ ಎಷ್ಟು ಬಾಕಿ ಇದೆ", "meaning": "How much does Suresh owe?"},
-    {"text": "ಯಾರ್ಯಾರು ಎಷ್ಟೆಷ್ಟು ಬಾಕಿ ಕೊಡಬೇಕು", "meaning": "Who owes me, and how much?"},
-    {"text": "ಕೊನೇದು ತೆಗೆದುಬಿಡು", "meaning": "Undo the last one"},
-)
+# Both lists show the same steps in the same order.
+SAMPLES = {
+    "en": _samples(
+        ("Suresh 650 credit, will pay Friday", "Saves a credit and its due day"),
+        ("Ramesh 400 credit, Suresh paid 200", "Two entries in one message"),
+        ("Sures 100 credit", "A slightly different spelling: it asks which one"),
+        ("Mahesh 500", "No credit or payment word: it asks"),
+        ("Geeta 150000 credit", "A very large amount: it asks you to confirm"),
+        ("How much does Suresh owe?", "One customer's balance"),
+        ("Who owes me?", "Everyone's balance"),
+        ("Undo", "Cancels the last note"),
+    ),
+    "kn": _samples(
+        ("ಸುರೇಶ್ ಗೆ 650 ಸಾಲ, ಶುಕ್ರವಾರ ಕೊಡ್ತಾರೆ", "ಸಾಲ ಮತ್ತು ಕೊಡುವ ದಿನ ಬರೆಯುತ್ತದೆ"),
+        ("ರಮೇಶ್ ಗೆ 400 ಸಾಲ, ಸುರೇಶ್ 200 ಕೊಟ್ರು", "ಒಂದೇ ಸಂದೇಶದಲ್ಲಿ ಎರಡು ಬರಹಗಳು"),
+        ("ಸುರೇಶ 100 ಸಾಲ", "ಹೆಸರು ಸ್ವಲ್ಪ ಬೇರೆ: ಯಾರು ಎಂದು ಕೇಳುತ್ತದೆ"),
+        ("ಮಹೇಶ್ 500", "ಸಾಲ ಅಥವಾ ಪಾವತಿ ಪದ ಇಲ್ಲ: ಕೇಳುತ್ತದೆ"),
+        ("ಗೀತಾ ಗೆ 150000 ಸಾಲ", "ದೊಡ್ಡ ಮೊತ್ತ: ಖಚಿತಪಡಿಸಲು ಕೇಳುತ್ತದೆ"),
+        ("ಸುರೇಶ್ ಎಷ್ಟು ಬಾಕಿ ಇದೆ", "ಒಬ್ಬ ಗ್ರಾಹಕರ ಬಾಕಿ"),
+        ("ಯಾರ್ಯಾರು ಎಷ್ಟೆಷ್ಟು ಬಾಕಿ ಕೊಡಬೇಕು", "ಎಲ್ಲರ ಬಾಕಿ"),
+        ("ಕೊನೇದು ತೆಗೆದುಬಿಡು", "ಕೊನೆಯ ಬರಹ ರದ್ದು ಮಾಡುತ್ತದೆ"),
+    ),
+}
 
 router = APIRouter()
 
@@ -82,8 +103,13 @@ def _answer(work) -> dict:
     return {"replies": [_reply_json(reply) for reply in out]}
 
 
-def _notice(text: str) -> dict:
-    return {"replies": [], "notice": text}
+def _notice(text: str, code: str) -> dict:
+    return {"replies": [], "notice": text, "notice_code": code}
+
+
+def _code(notice: str | None, code: str) -> str:
+    """`code` when the notice is about the missing key (the one the page can translate)."""
+    return code if notice and "GEMINI_API_KEY" in notice else ""
 
 
 def _typing_notice() -> str | None:
@@ -121,9 +147,11 @@ def status():
         "reader": extraction.engine_name(),
         "typing_ready": typing is None,
         "typing_notice": typing,
+        "typing_code": _code(typing, "typing_no_key"),
         "voice_ready": voice is None,
         "voice_notice": voice,
-        "samples": list(SAMPLES),
+        "voice_code": _code(voice, "voice_no_key"),
+        "samples": SAMPLES,
     }
 
 
@@ -132,7 +160,7 @@ def status():
 @router.post("/api/message")
 def message(body: TextMessage):
     if notice := _typing_notice():
-        return _notice(notice)
+        return _notice(notice, _code(notice, "typing_no_key"))
     shop_id = _shop(body.session_id)
     return _answer(lambda: pipeline.handle_text(shop_id, body.text))
 
@@ -144,9 +172,10 @@ def button(body: ButtonPress):
 
 
 @router.post("/api/voice")
-async def voice(request: Request, session_id: str = Query(pattern=SESSION_PATTERN)):
+async def voice(request: Request, session_id: str = Query(pattern=SESSION_PATTERN),
+                language: str | None = Query(None, pattern="^(en|kn)$")):
     if notice := _voice_notice():
-        return _notice(notice)
+        return _notice(notice, _code(notice, "voice_no_key"))
 
     data = bytearray()
     async for chunk in request.stream():      # stop reading as soon as it is too big
@@ -156,16 +185,16 @@ async def voice(request: Request, session_id: str = Query(pattern=SESSION_PATTER
     if data[:4] != b"RIFF" or data[8:12] != b"WAVE":
         raise HTTPException(415, "Send the recording as a WAV file")
     # Speech and AI calls are slow: keep them off the server's main loop.
-    return await run_in_threadpool(_handle_recording, session_id, bytes(data))
+    return await run_in_threadpool(_handle_recording, session_id, bytes(data), language)
 
 
-def _handle_recording(session_id: str, data: bytes) -> dict:
+def _handle_recording(session_id: str, data: bytes, language: str | None) -> dict:
     shop_id = _shop(session_id)
     before = ledger.newest_batch(shop_id)
 
     def work():
         path = audio_store.save_audio(f"web_{uuid.uuid4().hex}", data, "audio/wav")
-        return pipeline.handle_voice(shop_id, path)
+        return pipeline.handle_voice(shop_id, path, language=language)
 
     result = _answer(work)
     after = ledger.newest_batch(shop_id)

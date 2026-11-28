@@ -91,10 +91,13 @@ def handle_text(shop_id: int, text: str, *, message_id: int | None = None,
 
 @_one_at_a_time
 def handle_voice(shop_id: int, audio_path: str, *, message_id: int | None = None,
-                 today: date | None = None) -> list[Reply]:
-    """The owner sent a voice note, already saved at `audio_path`."""
+                 today: date | None = None, language: str | None = None) -> list[Reply]:
+    """
+    The owner sent a voice note, already saved at `audio_path`. `language` is the
+    language spoken ("kn" or "en"); None means the SPEECH_LANGUAGE setting.
+    """
     try:
-        transcript = speech.transcribe(audio_path)
+        transcript = speech.transcribe(audio_path, language=language)
     except SpeechError as err:
         print(f"[speech error] {err}")
         _log_failure(shop_id, "voice", message_id, audio_path, None, {"error": str(err)})

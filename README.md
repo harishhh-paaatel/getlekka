@@ -42,7 +42,8 @@ docker compose up --build
 ```
 
 Then open **http://localhost:3000**. The page is a chat with the bot, with the credit book
-beside it. Tap the examples from top to bottom to try it.
+beside it. Choose **English** or **ಕನ್ನಡ** at the top, and tap the examples from top to
+bottom. Names are shown as they were typed or said.
 
 | | Without a key (demo mode) | With `GEMINI_API_KEY` |
 |---|---|---|

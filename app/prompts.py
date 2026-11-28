@@ -137,6 +137,13 @@ EXAMPLES_BY_LANGUAGE: dict[str, list[tuple[str, dict]]] = {
 
 _WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
+TEXT_MARKER = "NOW READ THIS TEXT\nText: "     # comes right before the owner's words
+
+
+def transcript_in(prompt: str) -> str:
+    """The owner's words back out of a built prompt (the demo reader needs only these)."""
+    return prompt.split(TEXT_MARKER, 1)[1].rsplit("\nJSON:", 1)[0]
+
 
 def build_extraction_prompt(transcript: str, today: date, language: str = "kn") -> str:
     """
@@ -157,5 +164,5 @@ def build_extraction_prompt(transcript: str, today: date, language: str = "kn") 
     parts = [instructions, "EXAMPLES"]
     for said, answer in EXAMPLES_BY_LANGUAGE[language]:
         parts.append(f"Text: {said}\nJSON: {json.dumps(answer, ensure_ascii=False)}")
-    parts.append(f"NOW READ THIS TEXT\nText: {transcript}\nJSON:")
+    parts.append(f"{TEXT_MARKER}{transcript}\nJSON:")
     return "\n\n".join(parts)

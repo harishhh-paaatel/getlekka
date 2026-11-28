@@ -523,6 +523,30 @@ def list_customers(shop_id: int) -> list[dict]:
     return [{"name": row["name"], "name_key": row["name_key"]} for row in rows]
 
 
+def list_recent_entries(shop_id: int, limit: int = 20) -> list[dict]:
+    """
+    The shop's newest entries, newest first, undone ones included (history stays):
+        {"id", "kind", "amount", "customer", "due_date", "status", "created_at"}
+    """
+    with db.connect() as conn:
+        rows = conn.execute(
+            "SELECT e.id, e.kind, e.amount, c.name AS customer, e.due_date, e.status, e.created_at "
+            "FROM entries e LEFT JOIN customers c ON c.id = e.customer_id "
+            "WHERE e.shop_id = ? ORDER BY e.id DESC LIMIT ?",
+            (shop_id, limit),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def newest_batch(shop_id: int) -> dict | None:
+    """The shop's most recent batch as {"id", "transcript"}, or None."""
+    with db.connect() as conn:
+        row = conn.execute(
+            "SELECT id, transcript FROM batches WHERE shop_id = ? ORDER BY id DESC LIMIT 1", (shop_id,)
+        ).fetchone()
+    return dict(row) if row else None
+
+
 def get_batch_entries(shop_id: int, batch_id: int, only_active: bool = True) -> list[dict]:
     """
     The entries of one batch, oldest first, with everything needed to show or

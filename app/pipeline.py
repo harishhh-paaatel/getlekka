@@ -33,7 +33,9 @@ Entry points (each returns a list of Reply to send, in order):
 from __future__ import annotations
 
 import dataclasses
+import functools
 import re
+import threading
 from datetime import date
 
 from app import extraction, ledger, matching, questions, replies, speech
@@ -60,6 +62,26 @@ NUMBER_ANSWERABLE = ("choose_customer", "confirm_entry", "choose_kind")
 # Entry points
 # ---------------------------------------------------------------------------
 
+_locks_guard = threading.Lock()
+_shop_locks: dict[int, threading.RLock] = {}
+
+
+def _one_at_a_time(handler):
+    """
+    Handle one thing per shop at a time. Two messages arriving together would
+    otherwise read the same balance, or both create the same new customer.
+    (This covers one server process, which is how GetLekka runs.)
+    """
+    @functools.wraps(handler)
+    def locked(shop_id, *args, **kwargs):
+        with _locks_guard:
+            lock = _shop_locks.setdefault(shop_id, threading.RLock())
+        with lock:
+            return handler(shop_id, *args, **kwargs)
+    return locked
+
+
+@_one_at_a_time
 def handle_text(shop_id: int, text: str, *, message_id: int | None = None,
                 today: date | None = None) -> list[Reply]:
     """The owner typed a message."""
@@ -67,6 +89,7 @@ def handle_text(shop_id: int, text: str, *, message_id: int | None = None,
                              audio_path=None, stt=None, today=today)
 
 
+@_one_at_a_time
 def handle_voice(shop_id: int, audio_path: str, *, message_id: int | None = None,
                  today: date | None = None) -> list[Reply]:
     """The owner sent a voice note, already saved at `audio_path`."""
@@ -86,6 +109,7 @@ def handle_voice(shop_id: int, audio_path: str, *, message_id: int | None = None
                              audio_path=audio_path, stt=stt, today=today)
 
 
+@_one_at_a_time
 def handle_button(shop_id: int, button_id: str, *, today: date | None = None) -> list[Reply]:
     """
     The owner tapped a button. Ids are made in replies.py:
@@ -278,7 +302,7 @@ def _record_entries(shop_id, batch_id, result, today) -> list[Reply]:
     if saved:
         out.append(replies.receipt(saved, batch_id))
     if not_understood:
-        out.append(Reply(replies.not_understood(not_understood)))
+        out.append(replies.not_understood_reply(not_understood))
     out.extend(asked)
     return out or [Reply(replies.UNCLEAR)]
 
@@ -373,7 +397,7 @@ def _answer_question(shop_id, question, option, today) -> list[Reply]:
         chosen_kind = ("credit", "payment")[option - 1]
         entry = extraction.check_entry({**payload["raw"], "kind": chosen_kind}, today)
         if not isinstance(entry, ExtractedEntry):
-            return [Reply(replies.not_understood([(payload["raw"], entry.reason)]))]
+            return [replies.not_understood_reply([(payload["raw"], entry.reason)])]
         return _finish(shop_id, batch_id, [entry])
 
     return [Reply(replies.LEFT_AS_IS)]          # "new_name": option 1 is "never mind"
@@ -420,7 +444,7 @@ def _answer_balance(shop_id: int, spoken_name: str) -> list[Reply]:
     """'How much does Suresh owe?' If the name fits several people, show all of them."""
     resolution = matching.resolve_customer(shop_id, spoken_name)
     if resolution.status == "exact":
-        return [Reply(replies.balance(resolution.name, ledger.get_balance(shop_id, resolution.name)))]
+        return [replies.balances([(resolution.name, ledger.get_balance(shop_id, resolution.name))])]
     if resolution.status == "ask":
         names = matching.find_candidates(shop_id, spoken_name)
         return [replies.balances([(name, ledger.get_balance(shop_id, name)) for name in names])]

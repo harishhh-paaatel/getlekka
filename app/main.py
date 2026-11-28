@@ -3,9 +3,10 @@ main.py - the web server that Meta talks to.
 
 GetLekka: a shop owner's credit book on WhatsApp. This file is only the DOOR:
 it receives what Meta sends, hands it to pipeline.py (the brain), and sends back
-the replies. It contains no business rules.
+the replies. It contains no business rules. It also serves the web page
+(web.py), a second door to the same brain.
 
-Two doors (endpoints), both at /webhook:
+Two WhatsApp doors (endpoints), both at /webhook:
   GET  /webhook  -> Meta checks "is this URL really yours?" (one-time setup)
   POST /webhook  -> Meta delivers every new WhatsApp message here
 
@@ -15,10 +16,11 @@ from contextlib import asynccontextmanager
 
 from fastapi import BackgroundTasks, FastAPI, Query, Request
 from fastapi.responses import PlainTextResponse, Response
+from fastapi.staticfiles import StaticFiles
 
 import traceback
 
-from app import audio_store, config, db, ledger, pipeline, replies, whatsapp
+from app import audio_store, config, db, ledger, pipeline, replies, web, whatsapp
 
 
 @asynccontextmanager
@@ -28,6 +30,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="GetLekka", lifespan=lifespan)
+app.include_router(web.router)
+app.mount("/static", StaticFiles(directory=web.STATIC_DIR), name="static")
 
 
 # ---------- Door 1: Meta's one-time verification ----------

@@ -41,8 +41,16 @@ Start it with Docker (no keys and no `.env` file needed):
 docker compose up --build
 ```
 
-The server listens on port 3000. There is no web page yet, and understanding messages
-needs a `GEMINI_API_KEY` (put it in `.env`).
+Then open **http://localhost:3000**. The page is a chat with the bot, with the credit book
+beside it. Tap the examples from top to bottom to try it.
+
+| | Without a key (demo mode) | With `GEMINI_API_KEY` |
+|---|---|---|
+| Typed messages | Read by simple word rules, **not AI**; amounts in digits | Read by Gemini |
+| Voice notes | Off: the page says the key is not set | Heard by Gemini |
+
+To use your key, copy `.env.example` to `.env`, put the key after `GEMINI_API_KEY=`, and
+start again. Typed text and recordings are then sent to Google.
 
 To work on the code (Python 3.12):
 
@@ -83,6 +91,8 @@ Local engines need `pip install -r requirements-local.txt` and
 | `app/matching.py`, `app/questions.py`, `app/pipeline.py` | Which customer, asking questions, the decisions |
 | `app/replies.py` | Everything the bot says, in Kannada |
 | `app/main.py`, `app/whatsapp.py`, `app/audio_store.py` | The WhatsApp side |
+| `app/web.py`, `app/web_static/` | The web page and its API |
+| `app/demo_engine.py` | The rule-based reader used when there is no key |
 | `app/evaluate.py`, `app/usage.py`, `eval/` | Accuracy report, usage numbers, test sentences |
 | `tests/` | The tests; each file matches a module |
 | `simulate.py` | Practice chat |

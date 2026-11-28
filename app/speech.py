@@ -41,6 +41,7 @@ Try it by hand on any recording:
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import os
 import time
 import unicodedata
@@ -219,6 +220,18 @@ _ENGINE_CLASSES = {"local": LocalWhisperEngine, "hosted": HostedEngine}
 
 # Engines are kept after first use so the Whisper model is loaded only once.
 _engines: dict[str, SpeechEngine] = {}
+
+
+def not_ready_reason() -> str | None:
+    """Why voice cannot work with the current settings, or None if nothing is obviously missing."""
+    name = (os.getenv("SPEECH_ENGINE") or "local").strip().lower()
+    if name not in _ENGINE_CLASSES:
+        return f"Unknown speech engine {name!r}."
+    if name == "hosted" and not os.getenv("GEMINI_API_KEY"):
+        return "GEMINI_API_KEY is not set."
+    if name == "local" and importlib.util.find_spec("faster_whisper") is None:
+        return "faster-whisper is not installed."
+    return None
 
 
 def get_engine(name: str | None = None) -> SpeechEngine:

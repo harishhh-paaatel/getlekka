@@ -36,7 +36,9 @@ What can come back (Extraction.intent):
     "unclear"  we could not tell. Ask the owner again instead of guessing.
 
 Settings (all optional, read from .env - see .env.example):
-    EXTRACTION_ENGINE        local | hosted             (default: local)
+    EXTRACTION_ENGINE        local | hosted | demo | auto   (default: local)
+                             demo = simple word rules, no AI; auto = hosted if
+                             GEMINI_API_KEY is set, otherwise demo
     OLLAMA_URL               where Ollama runs          (default: http://localhost:11434)
     OLLAMA_MODEL             which local model          (default: llama3.1)
     EXTRACTION_HOSTED_MODEL  hosted model name          (default: gemini-3.5-flash-lite,
@@ -66,7 +68,7 @@ from datetime import date, datetime, timedelta, timezone
 import httpx
 from dotenv import load_dotenv
 
-from app import prompts
+from app import demo_engine, prompts
 
 load_dotenv()  # read .env so the settings above are available
 
@@ -497,18 +499,42 @@ class HostedEngine(ExtractionEngine):
         return response.text or ""   # text can be None when the service returns nothing
 
 
-_ENGINE_CLASSES = {"local": OllamaEngine, "hosted": HostedEngine}
+class DemoEngine(ExtractionEngine):
+    """The simple rule-based reader in demo_engine.py. Not an AI: for trying the app with no key."""
+
+    name = "demo"
+
+    def complete(self, prompt: str) -> str:
+        return json.dumps(demo_engine.read(prompts.transcript_in(prompt)), ensure_ascii=False)
+
+
+_ENGINE_CLASSES = {"local": OllamaEngine, "hosted": HostedEngine, "demo": DemoEngine}
 
 # Engines are kept after first use (one connection setup, one client).
 _engines: dict[str, ExtractionEngine] = {}
 
 
+def engine_name(name: str | None = None) -> str:
+    """
+    Which engine to use. With no name, the EXTRACTION_ENGINE setting (default
+    "local"). "auto" means "hosted" when GEMINI_API_KEY is set, otherwise "demo".
+    """
+    name = (name or os.getenv("EXTRACTION_ENGINE") or "local").strip().lower()
+    if name == "auto":
+        name = "hosted" if os.getenv("GEMINI_API_KEY") else "demo"
+    return name
+
+
+def not_ready_reason() -> str | None:
+    """Why the chosen engine cannot work yet, or None if nothing is obviously missing."""
+    if engine_name() == "hosted" and not os.getenv("GEMINI_API_KEY"):
+        return "GEMINI_API_KEY is not set."
+    return None
+
+
 def get_engine(name: str | None = None) -> ExtractionEngine:
-    """
-    Return the engine called `name` ("local" or "hosted"). With no name, use
-    the EXTRACTION_ENGINE setting (default "local").
-    """
-    name = (name or os.getenv("EXTRACTION_ENGINE", "local")).strip().lower()
+    """Return the engine called `name` (see engine_name)."""
+    name = engine_name(name)
     if name not in _ENGINE_CLASSES:
         raise ExtractionError(
             f"Unknown extraction engine {name!r}. Choose one of: {', '.join(_ENGINE_CLASSES)}"

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GetLekka: voice-first credit book</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <div>
+      <h1>GetLekka <span lang="kn">ಲೆಕ್ಕ</span></h1>
+      <p>A voice-first credit book (udhaar / saala / baaki) for small shops, Kannada first.</p>
+    </div>
+    <button id="reset" type="button" class="secondary">Start a new book</button>
+  </header>
+
+  <p id="mode" class="mode" role="status">Checking the setup…</p>
+
+  <main>
+    <section class="panel chat" aria-label="Chat">
+      <div id="messages" class="messages" aria-live="polite"></div>
+      <form id="composer">
+        <input id="text" type="text" maxlength="5000" autocomplete="off" aria-label="Message"
+               placeholder="Type here, for example: ಸುರೇಶ್ ಗೆ 650 ಸಾಲ">
+        <button id="send" type="submit">Send</button>
+        <button id="record" type="button" class="secondary">🎤 Record</button>
+      </form>
+      <details id="examples" open>
+        <summary>Examples (try them from top to bottom)</summary>
+        <div id="samples" class="samples"></div>
+      </details>
+    </section>
+
+    <aside class="panel book" aria-label="Credit book">
+      <h2>Credit book</h2>
+      <h3>Who owes you</h3>
+      <ul id="dues"></ul>
+      <p id="total" class="total"></p>
+      <h3>Recent entries</h3>
+      <ul id="entries"></ul>
+      <p class="small">Nothing is deleted: undone entries are struck through.</p>
+    </aside>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

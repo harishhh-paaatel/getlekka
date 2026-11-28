@@ -825,3 +825,63 @@ def test_undo_after_answering_an_old_question_cancels_what_was_just_written(shop
     tap(shop, ids(question)[0])
     say(shop, ai, "undo", ai_reply("undo"))
     assert balance(shop, "ಸುರೇಶ್") == 0 and balance(shop, "ರಾಜು") == 900
+
+
+# ===========================================================================
+# An amount the AI gives must be one of the numbers in the words
+# ===========================================================================
+
+def test_an_amount_that_was_not_said_asks_before_saving(shop, ai):
+    out = say(shop, ai, "ಸುರೇಶ್ ಗೆ 650 ಸಾಲ", ai_reply("entries", [credit(amount=6500)]))
+    assert titles(out[0]) == [replies.YES_BUTTON, replies.NO_BUTTON]
+    assert replies.WARNING_TEXT["amount_not_in_text"] in out[0].text and "₹6,500" in out[0].text
+    assert "not in what you said" in out[0].english
+    assert entry_rows(shop) == []
+    tap(shop, ids(out[0])[0])                                    # the owner says it is right
+    assert balance(shop, "ಸುರೇಶ್") == 6500
+
+
+@pytest.mark.parametrize("said, amount", [
+    ("ಸುರೇಶ್ ಗೆ 650 ಸಾಲ", 650),
+    ("ಸುರೇಶ್ ಗೆ ೬೫೦ ಸಾಲ", 650),                         # Kannada digits
+    ("ಸುರೇಶ್ ಗೆ 1,500 ಸಾಲ", 1500),
+    ("ಸುರೇಶ್ ಗೆ ₹650.00 ಸಾಲ", 650),
+    ("ಸುರೇಶ್ ಗೆ ₹650/- ಸಾಲ", 650),
+    ("ಸುರೇಶ್ ಗೆ ಆರುನೂರ ಐವತ್ತು ಸಾಲ", 650),                # all in words: nothing to compare with
+])
+def test_an_amount_that_matches_the_words_is_saved_at_once(shop, ai, said, amount):
+    out = say(shop, ai, said, ai_reply("entries", [credit(amount=amount)]))
+    assert out[0].text.startswith(replies.SAVED_HEADER) and balance(shop, "ಸುರೇಶ್") == amount
+
+
+def test_one_said_number_cannot_become_two_entries(shop, ai):
+    out = say(shop, ai, "ಸುರೇಶ್ ಗೆ 500 ಸಾಲ", ai_reply("entries", [credit(amount=500), credit("ರಮೇಶ್", 500)]))
+    assert balance(shop, "ಸುರೇಶ್") == 500 and balance(shop, "ರಮೇಶ್") == 0
+    assert replies.WARNING_TEXT["amount_not_in_text"] in out[1].text
+
+
+def test_the_same_number_said_twice_is_two_entries(shop, ai):
+    out = say(shop, ai, "ಸುರೇಶ್ 500 ಸಾಲ, ರಮೇಶ್ 500 ಸಾಲ",
+              ai_reply("entries", [credit(amount=500), credit("ರಮೇಶ್", 500)]))
+    assert len(out) == 1 and balance(shop, "ರಮೇಶ್") == 500
+
+
+def test_only_the_wrong_amount_is_held_back(shop, ai):
+    out = say(shop, ai, "ಸುರೇಶ್ 650 ಸಾಲ, ರಮೇಶ್ 200 ಸಾಲ",
+              ai_reply("entries", [credit(amount=650), credit("ರಮೇಶ್", 2000)]))
+    assert balance(shop, "ಸುರೇಶ್") == 650 and balance(shop, "ರಮೇಶ್") == 0
+    assert titles(out[1]) == [replies.YES_BUTTON, replies.NO_BUTTON]
+
+
+def test_a_wrong_amount_is_still_checked_after_credit_or_payment_is_chosen(shop, ai):
+    out = say(shop, ai, "ಸುರೇಶ್ 500", ai_reply("entries", [{**credit(amount=5000), "kind": "unknown"}]))
+    after_kind = tap(shop, ids(out[0])[0])
+    assert replies.WARNING_TEXT["amount_not_in_text"] in after_kind[0].text
+    assert entry_rows(shop) == []
+
+
+def test_a_wrong_amount_for_an_unsure_name_asks_the_name_then_the_amount(shop, ai, two_sureshes):
+    out = say(shop, ai, "Suresh 650 credit", ai_reply("entries", [credit("Suresh", 6500)]))
+    second = tap(shop, ids(out[0])[0])
+    assert replies.WARNING_TEXT["amount_not_in_text"] in second[0].text
+    assert balance(shop, "Suresh tailor") == 300

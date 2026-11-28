@@ -22,6 +22,8 @@ interpret() has checked it:
     - credit and payment need a customer
     - "Friday" is turned into a real date by OUR code (parse_due)
     - a suspiciously large amount is flagged for the owner to confirm
+    - when the words contain digits, an amount that is not one of those numbers
+      is flagged too (amounts spoken only in words cannot be checked this way)
 
 This file does NOT save anything. It has no database code. Saving the checked
 entries into the ledger happens in the WhatsApp wiring step (Chunk 9).
@@ -62,6 +64,7 @@ import os
 import re
 import time
 import unicodedata
+from collections import Counter
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 
@@ -106,6 +109,11 @@ MAX_DUE_DAYS = 366            # a due date further away than a year is not belie
 WARN_LARGE_AMOUNT = "large_amount"
 WARN_DUE_NOT_UNDERSTOOD = "due_not_understood"
 WARN_SALE_HAS_CUSTOMER = "sale_has_customer"
+WARN_AMOUNT_NOT_IN_TEXT = "amount_not_in_text"
+
+# Marks a part we could not use yet (no credit/payment word) whose amount was not
+# in the words, so the warning survives until the owner has answered.
+_UNSAID_AMOUNT = "amount_not_in_text"
 
 
 # ---------------------------------------------------------------------------
@@ -301,8 +309,10 @@ def _check_entry(item, today: date) -> ExtractedEntry | Rejected:
 
     if amount > MAX_REASONABLE_AMOUNT:
         warnings.append(WARN_LARGE_AMOUNT)
+    if item.get(_UNSAID_AMOUNT) is True:
+        warnings.append(WARN_AMOUNT_NOT_IN_TEXT)
 
-    note = _clean_text(item.get("note"))
+    note =_clean_text(item.get("note"))
     return ExtractedEntry(
         kind=kind,
         customer=customer,
@@ -383,6 +393,44 @@ def interpret(raw_text: str, today: date) -> Extraction:
         return Extraction(intent=intent, raw_text=raw_text)
 
     return unclear                           # "unclear", missing or unknown intent
+
+
+def _numbers_in(text: str) -> Counter:
+    """Every whole number written in digits in the words, and how often: '1,500' is 1500."""
+    text = re.sub(r"(?<=\d),(?=\d)", "", text)
+    values = (float(number) for number in re.findall(r"\d+(?:\.\d+)?", text))   # reads ೬೫೦ too
+    return Counter(int(value) for value in values if value.is_integer())
+
+
+def check_amounts_against(result: Extraction, text: str) -> Extraction:
+    """
+    Compare the AI's amounts with the numbers in the owner's words, so a misread
+    amount (650 returned as 6500) is asked about instead of saved. Each number
+    said can back ONE entry. If the words contain no digits at all ("ಆರುನೂರು"),
+    there is nothing to compare with and the result is returned unchanged.
+    """
+    if result.intent != "entries" or not re.search(r"\d", text):
+        return result
+    unused = _numbers_in(text)
+
+    def was_said(amount: int) -> bool:
+        if unused[amount] <= 0:
+            return False
+        unused[amount] -= 1
+        return True
+
+    entries = tuple(
+        entry if was_said(entry.amount)
+        else dataclasses.replace(entry, warnings=(*entry.warnings, WARN_AMOUNT_NOT_IN_TEXT))
+        for entry in result.entries
+    )
+    rejected = []
+    for item in result.rejected:
+        amount = _parse_amount(item.raw.get("amount")) if isinstance(item.raw, dict) else None
+        if amount is not None and not was_said(amount):
+            item = dataclasses.replace(item, raw={**item.raw, _UNSAID_AMOUNT: True})
+        rejected.append(item)
+    return dataclasses.replace(result, entries=entries, rejected=tuple(rejected))
 
 
 # ---------------------------------------------------------------------------
@@ -598,6 +646,7 @@ def extract(transcript: str, engine: str | ExtractionEngine | None = None,
     except ExtractionError as err:
         err.engine = engine.name
         raise
+    result = check_amounts_against(result, text)
     return dataclasses.replace(result, engine=engine.name, elapsed_seconds=round(elapsed, 2))
 
 

@@ -154,6 +154,7 @@ WARNING_TEXT = {
     "large_amount": "ಇದು ದೊಡ್ಡ ಮೊತ್ತ.",
     "due_not_understood": "ಕೊಡುವ ದಿನ ಅರ್ಥವಾಗಲಿಲ್ಲ (ದಿನಾಂಕ ಇಲ್ಲದೆ ಬರೆಯುತ್ತೇನೆ).",
     "sale_has_customer": "ನಗದು ಮಾರಾಟಕ್ಕೆ ಹೆಸರು ಬರೆಯುವುದಿಲ್ಲ.",
+    "amount_not_in_text": "ನೀವು ಹೇಳಿದ ಮಾತಿನಲ್ಲಿ ಈ ಮೊತ್ತ ಕಾಣಲಿಲ್ಲ.",
 }
 
 # What to tell the owner about a part of the note we could not use
@@ -198,6 +199,7 @@ _WARNING_ENGLISH = {
     "large_amount": "This is a large amount.",
     "due_not_understood": "I did not understand the due day (I will save it without a date).",
     "sale_has_customer": "A cash sale is saved without a name.",
+    "amount_not_in_text": "This amount is not in what you said.",
 }
 _REJECT_ENGLISH = {
     "bad_amount": "amount not understood",

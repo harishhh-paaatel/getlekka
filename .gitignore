@@ -221,3 +221,11 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# GetLekka private data (customer names, amounts, voice notes)
+*.db
+*.db-journal
+/audio/
+eval/audio/*
+!eval/audio/.gitkeep
+eval/reports/

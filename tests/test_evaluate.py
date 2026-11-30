@@ -322,7 +322,8 @@ def test_a_sloppy_answer_to_every_entries_case_is_caught():
 
 def write_cases(tmp_path, cases, today=None):
     path = tmp_path / "cases.json"
-    path.write_text(json.dumps({"today": today, "cases": cases} if today else cases, ensure_ascii=False))
+    path.write_text(json.dumps({"today": today, "cases": cases} if today else cases, ensure_ascii=False),
+                    encoding="utf-8")
     return str(path)
 
 
@@ -573,7 +574,8 @@ def perfect_ai():
 def test_cli_text_stage_with_a_perfect_ai_passes(tmp_path, capsys):
     cases, _ = evaluate.load_cases(CASES_FILE)
     only_clean = tmp_path / "clean.json"
-    only_clean.write_text(json.dumps([c for c in cases if not c["expect"].get("must_flag")], ensure_ascii=False))
+    only_clean.write_text(json.dumps([c for c in cases if not c["expect"].get("must_flag")], ensure_ascii=False),
+                          encoding="utf-8")
     code = evaluate.main(["--cases", str(only_clean), "--stage", "text", "--out", str(tmp_path / "r")],
                          extract_fn=perfect_ai())
     output = capsys.readouterr().out

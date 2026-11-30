@@ -6,10 +6,10 @@ A shop owner sends a **Kannada voice note** like *"ಸುರೇಶ್ ಗೆ 650
 GetLekka writes it into the credit book, replies with a receipt showing the old and new
 balance, and keeps every change undoable. When it is not sure, it asks instead of guessing.
 
-> **Status: prototype in development.** The code is written and tested with stand-in
-> engines. It has **not** yet been run on real Kannada voice, has **no** users, and is
-> **not** live on WhatsApp. Accuracy on real speech is unknown until the accuracy test
-> in `eval/` is run.
+> **Status: prototype in development.** The code is tested with stand-in engines, and
+> Kannada voice has been tried with Google Gemini on only a few recordings. It has
+> **no** users and is **not** live on WhatsApp. Accuracy on real speech is unknown until
+> the accuracy test in `eval/` is run.
 
 ## What it does
 
@@ -53,6 +53,10 @@ bottom. Names are shown as they were typed or said.
 To use your key, copy `.env.example` to `.env`, put the key after `GEMINI_API_KEY=`, and
 start again. Typed text and recordings are then sent to Google.
 
+In demo mode, write the name and the amount in digits, for example `Suresh 650 credit`,
+`Ramesh paid 200` or `500 credit to Suresh`. When the demo reader is not sure, it asks or
+says it did not understand.
+
 To work on the code (Python 3.12):
 
 ```bash
@@ -62,10 +66,11 @@ python -m pytest -q
 
 Copy `.env.example` to `.env` and fill in only what you need. **Never commit `.env`.**
 
-Chat with it from the terminal (practice mode, no WhatsApp needed), in two terminals:
+Chat with it from the terminal (practice mode, no WhatsApp needed). Set
+`ALLOW_SIM_WEBHOOK=true` in `.env` (only on your own computer), then use two terminals:
 
 ```bash
-SIMULATE=true uvicorn app.main:app --port 8000
+uvicorn app.main:app --port 8000
 ```
 ```bash
 python simulate.py
@@ -100,8 +105,9 @@ Local engines need `pip install -r requirements-local.txt` and
 
 ## Not done yet
 
-Kannada voice replies, the 9 PM summary, reminder messages, shop onboarding, webhook
-signature checks, and testing against a real WhatsApp Business account.
+Kannada voice replies, the 9 PM summary, reminder messages, shop onboarding, Hindi, and
+testing against a real WhatsApp Business account (including the webhook signature check,
+which is written but has only been tested with made-up messages).
 
 ## Privacy
 

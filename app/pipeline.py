@@ -123,6 +123,13 @@ def handle_voice(shop_id: int, audio_path: str, *, message_id: int | None = None
 
 
 @_one_at_a_time
+def voice_not_received(shop_id: int, error: str, *, message_id: int | None = None) -> list[Reply]:
+    """A voice note that never reached us (the download failed): keep a record of it."""
+    _log_failure(shop_id, "voice", message_id, None, None, {"error": error})
+    return [Reply(replies.TECH_PROBLEM)]
+
+
+@_one_at_a_time
 def handle_button(shop_id: int, button_id: str, *, today: date | None = None) -> list[Reply]:
     """
     The owner tapped a button. Ids are made in replies.py:

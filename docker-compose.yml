@@ -12,6 +12,10 @@ services:
       EXTRACTION_ENGINE: ${EXTRACTION_ENGINE:-auto}
       SPEECH_ENGINE: ${SPEECH_ENGINE:-hosted}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      # Change these in .env if Google renames a model, or to speak another language.
+      SPEECH_LANGUAGE: ${SPEECH_LANGUAGE:-kn}
+      SPEECH_HOSTED_MODEL: ${SPEECH_HOSTED_MODEL:-gemini-3.5-flash-lite}
+      EXTRACTION_HOSTED_MODEL: ${EXTRACTION_HOSTED_MODEL:-gemini-3.5-flash-lite}
       DB_PATH: /data/getlekka.db
       AUDIO_DIR: /data/audio
     volumes:

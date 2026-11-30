@@ -14,7 +14,7 @@ import pytest
 from app import db
 
 PROJECT = Path(__file__).resolve().parent.parent
-TOKENS = ("WHATSAPP_TOKEN", "PHONE_NUMBER_ID", "VERIFY_TOKEN")
+TOKENS = ("WHATSAPP_TOKEN", "PHONE_NUMBER_ID", "VERIFY_TOKEN", "APP_SECRET")
 
 
 def start(code: str, **settings) -> subprocess.CompletedProcess:
@@ -52,6 +52,18 @@ def test_the_database_location_is_a_setting(setting, expected):
     result = start("from app import db; print(db.DB_PATH)", DB_PATH=setting)
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == expected
+
+
+@pytest.mark.parametrize("name", ["SPEECH_LANGUAGE", "SPEECH_HOSTED_MODEL", "EXTRACTION_HOSTED_MODEL"])
+def test_docker_passes_on_the_settings_a_user_may_need_to_change(name):
+    compose = (PROJECT / "docker-compose.yml").read_text(encoding="utf-8")
+    assert f"{name}: ${{{name}:-" in compose
+
+
+def test_every_package_the_image_installs_has_a_fixed_version():
+    lines = (PROJECT / "requirements.txt").read_text(encoding="utf-8").splitlines()
+    packages = [line for line in lines if line.strip() and not line.startswith("#")]
+    assert packages and all("==" in line for line in packages)
 
 
 def test_the_database_folder_is_created(tmp_path, monkeypatch):

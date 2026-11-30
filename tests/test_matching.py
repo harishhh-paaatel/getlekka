@@ -28,6 +28,8 @@ def shop():
     ("suresh", "suresh milk"),          # same first word
     ("suresh tailor", "suresh milk"),
     ("suresh kumar", "suresh"),
+    ("milk suresh", "suresh"),          # a shared word that is not the first one
+    ("ಹಾಲು ಸುರೇಶ್", "ಸುರೇಶ್"),
     ("ಸುರೇಶ", "ಸುರೇಶ್"),                  # Kannada spelling with / without the final virama
     ("ಕುಮಾರ", "ಕುಮಾರ್"),
     ("ರಮೇಶ", "ರಮೇಶ್"),

@@ -117,6 +117,43 @@ def test_commands(text, intent):
     assert read(text).intent == intent
 
 
+@pytest.mark.parametrize("text, expected", [
+    ("500 credit Suresh", ("credit", "Suresh", 500)),
+    ("Rs 500 credit to Suresh", ("credit", "Suresh", 500)),
+    ("Add 500 credit for Suresh Kumar", ("credit", "Suresh Kumar", 500)),
+    ("200 payment from Ramesh", ("payment", "Ramesh", 200)),
+    ("Suresh took 500 on credit", ("credit", "Suresh", 500)),
+    ("I gave Suresh goods worth 500 on credit", ("credit", "Suresh", 500)),
+    ("Suresh ko 500 udhaar", ("credit", "Suresh", 500)),
+    ("Suresh - 500 credit", ("credit", "Suresh", 500)),            # a dash used as a separator
+])
+def test_other_ways_of_saying_it(text, expected):
+    result = read(text)
+    assert not result.needs_attention
+    assert entries(text) == [expected]
+
+
+@pytest.mark.parametrize("text", [
+    "500 credit for rice",                      # goods, not a person
+    "500 credit for milk",                      # not written as a name
+    "500 credit yesterday",
+    "I paid 200 to Suresh",                     # the shop paid: not money received
+    "200 credit from Ramesh",                   # which way did the money go?
+    "500 credit given by Ramesh to Suresh",     # two people
+    "Lakshmi bought rice 380 credit",
+    "Suresh -500 credit",                       # a minus amount is never turned into a plus
+])
+def test_other_ways_of_saying_it_that_are_not_clear(text):
+    assert read(text).entries == ()
+
+
+@pytest.mark.parametrize("language", ["en", "hi"])
+def test_every_language_the_settings_offer_can_be_read(monkeypatch, language):
+    monkeypatch.setenv("SPEECH_LANGUAGE", language)
+    result = extraction.extract("Suresh 500 credit", engine="demo", today=TODAY)
+    assert [(e.customer, e.amount) for e in result.entries] == [("Suresh", 500)]
+
+
 def test_a_name_and_an_amount_alone_is_unknown():
     (item,) = read("ಸುರೇಶ್ 500").rejected
     assert item.reason == "unknown_kind"

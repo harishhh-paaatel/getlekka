@@ -620,6 +620,10 @@ def extract(transcript: str, engine: str | ExtractionEngine | None = None,
         raise ExtractionError(f"The transcript is too long ({len(text)} characters).")
 
     language = (language or os.getenv("SPEECH_LANGUAGE", "kn")).strip().lower()
+    # Speech can be set to English or Hindi, which have no examples of their own
+    # yet: read those with the Kannada examples instead of failing every message.
+    if language in ("en", "hi") and language not in prompts.EXAMPLES_BY_LANGUAGE:
+        language = "kn"
     today = today or today_in_india()
     engine = engine if isinstance(engine, ExtractionEngine) else get_engine(engine)
 

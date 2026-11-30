@@ -1,0 +1,52 @@
+# Runs on GitHub after every push: starts the app with Docker the way a visitor
+# would (no .env file, no keys), and runs the tests.
+name: Check
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  docker:
+    name: Starts with docker compose
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start the app
+        run: docker compose up --build --detach
+
+      - name: Wait until it answers
+        run: curl --fail --silent --retry 30 --retry-delay 2 --retry-all-errors http://localhost:3000/health
+
+      - name: The page opens and an entry can be saved without a key
+        run: |
+          curl --fail --silent --show-error http://localhost:3000/ > page.html
+          grep -q "GetLekka" page.html
+          curl --fail --silent --show-error -H "Content-Type: application/json" \
+            -d '{"session_id":"0123456789abcdef0123456789abcdef","text":"Suresh 650 credit"}' \
+            http://localhost:3000/api/message > reply.json
+          cat reply.json
+          grep -q "Saved" reply.json
+
+      - name: The Gemini library has the calls the app uses (nothing is sent)
+        run: |
+          docker compose exec -T app python -c "from app import speech; speech.HostedEngine(api_key='not-a-real-key')._get_client(); speech.HostedEngine._audio_part(b'x', 'audio/wav')"
+
+      - name: Show the app's log
+        if: always()
+        run: docker compose logs
+
+  tests:
+    name: Tests on Python 3.12
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest -q

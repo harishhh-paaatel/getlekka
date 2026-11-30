@@ -4,8 +4,13 @@ Tests for Chunk 9, the WhatsApp edge: app/whatsapp.py, app/audio_store.py, app/m
 Meta is faked everywhere: no message is really sent and nothing is downloaded.
 Run with:   pytest -v
 """
+import hashlib
+import hmac
 import json
 import os
+import subprocess
+import sys
+from pathlib import Path
 
 # main.py loads config.py, which wants WhatsApp tokens unless this is on.
 # Set BEFORE importing app.main so these tests never need real secrets.
@@ -24,6 +29,9 @@ PHONE = "919876543210"
 def fresh_db(tmp_path, monkeypatch):
     monkeypatch.setattr(db, "DB_PATH", str(tmp_path / "test.db"))
     monkeypatch.setenv("AUDIO_DIR", str(tmp_path / "audio"))
+    # The tests below act like simulate.py, so they switch the practice webhook on.
+    monkeypatch.setattr(main.config, "SIMULATE", True)
+    monkeypatch.setattr(main.config, "ALLOW_SIM_WEBHOOK", True)
     db.init_db()
 
 
@@ -393,6 +401,78 @@ def test_two_messages_in_one_delivery_are_both_handled(ai, outbox):
     with TestClient(main.app) as client:
         client.post("/webhook", json=meta_payload(text_message("a", "wamid.a"), text_message("b", "wamid.b")))
     assert len(outbox) == 2
+
+
+# ---------- who may use the webhook ----------
+
+def test_the_practice_webhook_is_off_unless_switched_on(ai, outbox, monkeypatch):
+    monkeypatch.setattr(main.config, "ALLOW_SIM_WEBHOOK", False)
+    with TestClient(main.app) as client:
+        assert client.post("/webhook", json=meta_payload(text_message("x"))).status_code == 403
+    assert outbox == [] and stored_messages() == []
+
+
+def test_a_simulated_voice_note_is_not_read_unless_switched_on(tmp_path, monkeypatch):
+    monkeypatch.setattr(main.config, "ALLOW_SIM_WEBHOOK", False)
+    note = tmp_path / "note.ogg"
+    note.write_bytes(b"AUDIO")
+    with pytest.raises(whatsapp.MediaError, match="ALLOW_SIM_WEBHOOK"):
+        whatsapp.download_media(f"sim:{note}")
+
+
+def signed(body: bytes, secret: str) -> dict:
+    return {"X-Hub-Signature-256": "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()}
+
+
+def test_real_mode_only_accepts_messages_signed_by_meta(ai, outbox, monkeypatch):
+    monkeypatch.setattr(main.config, "SIMULATE", False)
+    monkeypatch.setattr(main.config, "APP_SECRET", "app-secret")
+    ai.script["x"] = ai_reply("unclear")
+    body = json.dumps(meta_payload(text_message("x"))).encode()
+    with TestClient(main.app) as client:
+        assert client.post("/webhook", content=body).status_code == 403
+        assert client.post("/webhook", content=body, headers=signed(body, "wrong")).status_code == 403
+        assert client.post("/webhook", content=body + b" ", headers=signed(body, "app-secret")).status_code == 403
+        assert outbox == []
+        assert client.post("/webhook", content=body, headers=signed(body, "app-secret")).status_code == 200
+    assert len(outbox) == 1
+
+
+def test_a_body_that_is_not_json_is_refused(outbox):
+    with TestClient(main.app) as client:
+        assert client.post("/webhook", content=b"nonsense").status_code == 400
+
+
+# ---------- when something fails ----------
+
+def test_a_send_that_fails_does_not_stop_the_other_replies(ai, monkeypatch):
+    def broken(*args, **kwargs):
+        raise whatsapp.httpx.ConnectError("no internet")
+    monkeypatch.setattr(whatsapp, "send_text", broken)
+    monkeypatch.setattr(whatsapp, "send_buttons", broken)
+    ai.script["x"] = ai_reply("entries", [credit(f"ಗ್ರಾಹಕ ಒಂದು ಎರಡು {n}", 100 + n) for n in range(40)])
+    main.handle_message(text_message("x"))                 # must not raise
+    assert [message["msg_type"] for message in stored_messages("out")] == ["failed", "failed"]
+
+
+def test_a_failed_download_leaves_a_record(ai, outbox, monkeypatch):
+    def broken(media_id):
+        raise whatsapp.MediaError("Meta refused")
+    monkeypatch.setattr(whatsapp, "download_media", broken)
+    main.handle_message(audio_message())
+    with db.connect() as conn:
+        batch = dict(conn.execute("SELECT * FROM batches").fetchone())
+    assert batch["source"] == "voice" and "Meta refused" in batch["meta"]
+    assert batch["message_id"] == db.get_message_id("wamid.A1")
+
+
+def test_printing_kannada_cannot_crash_a_windows_console():
+    code = "from app import main; print('ಸುರೇಶ್')"
+    env = {**os.environ, "SIMULATE": "true", "PYTHONUTF8": "0", "PYTHONIOENCODING": "cp1252"}
+    project = Path(__file__).resolve().parent.parent
+    result = subprocess.run([sys.executable, "-c", code], cwd=project, env=env, capture_output=True, timeout=60)
+    assert result.returncode == 0, result.stderr
+    assert "ಸುರೇಶ್".encode() in result.stdout
 
 
 def test_meta_verification_handshake(monkeypatch):

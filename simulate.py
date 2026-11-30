@@ -8,8 +8,8 @@ How it works:
   3. Your server saves its reply in dukaandost.db (practice mode skips Meta).
   4. This script reads the reply from the database and prints it.
 
-Run it (server already running with SIMULATE=true in .env, in a second terminal,
-from this folder):
+Run it (server already running with SIMULATE=true and ALLOW_SIM_WEBHOOK=true in
+.env, in a second terminal, from this folder):
     python simulate.py
 
 What you can type:
@@ -180,9 +180,12 @@ def main() -> None:
 
         before = latest_out_id()
         try:
-            httpx.post(SERVER_URL, json=value, timeout=10)
+            response = httpx.post(SERVER_URL, json=value, timeout=10)
         except httpx.ConnectError:
             print("!! Server not running. Start it first: uvicorn app.main:app --reload --port 8000\n")
+            continue
+        if response.status_code == 403:
+            print("!! The server refused it. Set ALLOW_SIM_WEBHOOK=true in .env and restart it.\n")
             continue
 
         replies = wait_for_replies(before)

@@ -1,6 +1,7 @@
 # What the app needs to run (this is what the Docker image installs).
-fastapi
-uvicorn[standard]
-httpx
-python-dotenv
-google-genai
+# Versions are fixed so that everyone who builds the app gets the same ones.
+fastapi==0.165.0
+uvicorn[standard]==0.54.0
+httpx==0.28.1
+python-dotenv==1.2.4
+google-genai==3.6.1

@@ -2,13 +2,19 @@
 
 A WhatsApp assistant that keeps a small shop's credit book (udhaar / saala / baaki).
 The owner speaks a **Kannada voice note**; GetLekka records credit and payments,
-answers "who owes what", and asks when it is not sure. Prototype scope: **Kannada voice only**.
+answers "who owes what", and asks when it is not sure. Prototype scope: **Kannada first**,
+with an English view of the demo page.
 
-> Status: all the prototype code is written and tested with stand-in engines
-> (743 tests). **No real speech model or AI has run on real Kannada yet**, so accuracy is unknown.
-> Section 6 lists what is still open.
+> Status: the prototype is written and tested with stand-in engines (908 tests).
+> Google Gemini has been tried on only a few real Kannada voice notes, so **accuracy
+> is unknown**. Section 6 lists what is still open.
 
-## 1. The flow
+There are **two doors into the same brain**. The web page (`web.py` + `web_static/`) is what
+you get from `docker compose up`. The WhatsApp webhook (`main.py`) is the planned channel.
+Both call `pipeline.py`. Without a `GEMINI_API_KEY`, typed text is read by
+`demo_engine.py` (word rules, not AI) and voice is off.
+
+## 1. The flow (WhatsApp door)
 
 ```
 owner's voice note ──► Meta ──► main.py (webhook door)
@@ -44,7 +50,7 @@ owner's voice note ──► Meta ──► main.py (webhook door)
 | 3 | `app/speech.py` | Voice note to text. Local (faster-whisper) or hosted (Gemini) behind one switch |
 | 4 | `app/prompts.py` | The instructions and Kannada examples given to the AI (edit freely) |
 | 5 | `app/extraction.py` | Text to checked entries: amounts, kinds, due dates ("Friday" worked out by code), warnings |
-| 6 | `app/matching.py` | Exact name, new name, or "ask which one" (same first word, or near spelling) |
+| 6 | `app/matching.py` | Exact name, new name, or "ask which one" (a word in common, or near spelling) |
 | 7 | `app/questions.py` | Pending questions: create, read, and claim (a double tap answers once) |
 | 8 | `app/pipeline.py` | The brain: decides save / ask / answer and returns the replies |
 | 9 | `app/replies.py` | All Kannada wording, buttons, WhatsApp limits (**review the Kannada here**) |
@@ -52,6 +58,8 @@ owner's voice note ──► Meta ──► main.py (webhook door)
 | 11 | `app/evaluate.py` + `eval/kannada_cases.json` | The accuracy and cost report on 54 Kannada sentences |
 | 12 | `app/usage.py` | How owners really use it (notes per day, entries per note, undo, questions) |
 | 13 | `simulate.py` | Chat with the server from a terminal: text, `/voice file`, `/tap N` |
+| 14 | `app/web.py`, `app/web_static/` | The demo page and its API; each browser gets its own book |
+| 15 | `app/demo_engine.py` | The rule-based reader used when there is no key |
 
 Each test file matches a module (`tests/test_<module>.py`). Read the tests of a
 function before its code; they show what it must do.
@@ -66,13 +74,14 @@ function before its code; they show what it must do.
 ## 5. How to run things
 
 ```bash
+docker compose up --build                             # the demo page at http://localhost:3000
 python -m pytest -q                                   # all tests
 python -m app.speech note.ogg --engine hosted         # try speech on one recording
 python -m app.extraction "ಸುರೇಶ್ ಗೆ 650 ಸಾಲ, ಶುಕ್ರವಾರ ಕೊಡ್ತಾರೆ" --engine hosted
 python -m app.evaluate --stage text --engine hosted   # accuracy of understanding (no recordings needed)
 python -m app.evaluate --stage voice --stt local --engine local   # the real test (recordings in eval/audio/)
 python -m app.usage                                   # usage numbers
-SIMULATE=true uvicorn app.main:app --port 8000        # the server in practice mode
+ALLOW_SIM_WEBHOOK=true uvicorn app.main:app --port 8000   # the server, open to simulate.py
 python simulate.py                                    # chat with it (second terminal)
 ```
 
@@ -81,11 +90,11 @@ and Ollama with a model; hosted needs `GEMINI_API_KEY`.
 
 ## 6. Not done, not verified, or to decide
 
-- **Never run on real Kannada.** Install the packages, record the 54 sentences (names `c01.ogg` or `c01__anita.m4a` in `eval/audio/`), run the two `evaluate` commands.
-- **Not built:** Kannada voice replies (text-to-speech), the 9 PM summary, reminder text, shop onboarding, webhook signature check, customer phone numbers.
-- **Not tested against real Meta:** buttons, voice download and sending are written to Meta's documented format and tested with fakes. Check limits (3 buttons, 20-character titles, 1024-character body) on a real account.
+- **Accuracy never measured on real Kannada.** Install the packages, record the 54 sentences (names `c01.ogg` or `c01__anita.m4a` in `eval/audio/`), run the two `evaluate` commands.
+- **Not built:** Kannada voice replies (text-to-speech), the 9 PM summary, reminder text, shop onboarding, customer phone numbers, Hindi examples.
+- **Not tested against real Meta:** the signature check (`APP_SECRET`), buttons, voice download and sending are written to Meta's documented format and tested with fakes. Check limits (3 buttons, 20-character titles, 1024-character body) on a real account.
 - **Big-amount line is ₹1,00,000.** A mishearing like 650 heard as 65000 is *not* flagged. Planned fix: flag amounts far above that customer's usual.
 - **Name matching threshold (0.85)** separates spelling variants from different people by a thin margin; re-check with real data.
 - **Kannada wording** in `replies.py` and `prompts.py` needs a native speaker's review.
-- **The project `venv` is broken** (moved folder); tests currently run on Anaconda Python. Recreate it before installing packages.
-- The database file is still called `dukaandost.db`; `practice.db` is scratch data.
+- **A public live link** would need a daily limit on AI calls and a limit per visitor.
+- Run directly (not with Docker), the database file is still called `dukaandost.db`.

@@ -15,6 +15,8 @@ SIMULATE mode (SIMULATE=true in .env) never calls Meta: replies are only saved
 in the database for simulate.py to show, and a media ID written as
 "sim:/path/to/file.ogg" is read from your own disk. This is for practice only.
 """
+import hashlib
+import hmac
 import mimetypes
 import uuid
 from pathlib import Path
@@ -32,6 +34,18 @@ MEDIA_URL = f"https://graph.facebook.com/{config.GRAPH_API_VERSION}"
 
 class MediaError(Exception):
     """A voice note could not be downloaded (clear message inside)."""
+
+
+def signature_is_valid(body: bytes, signature: str | None) -> bool:
+    """
+    Did Meta really send this? Meta puts "sha256=<code>" in the
+    X-Hub-Signature-256 header, where the code is made from the exact bytes of
+    the message and our app secret.
+    """
+    if not config.APP_SECRET or not signature:
+        return False
+    expected = "sha256=" + hmac.new(config.APP_SECRET.encode(), body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected.encode(), signature.encode())
 
 
 def _headers() -> dict:
@@ -98,6 +112,8 @@ def download_media(media_id: str) -> tuple[bytes, str]:
     if config.SIMULATE:
         if not media_id.startswith("sim:"):
             raise MediaError("In practice mode only simulated voice notes ('sim:<path>') can be read")
+        if not config.ALLOW_SIM_WEBHOOK:
+            raise MediaError("Set ALLOW_SIM_WEBHOOK=true to read simulated voice notes")
         path = Path(media_id[len("sim:"):])
         if not path.is_file():
             raise MediaError(f"Simulated voice note not found: {path}")

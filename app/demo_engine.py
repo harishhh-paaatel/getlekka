@@ -46,18 +46,23 @@ DUE_STEMS = (("ಇವತ್ತ", "today"), ("ನಾಡಿದ್ದು", "day_aft
 IN_N_DAYS = re.compile(r"(\d+)\s*(?:ದಿನ\S*|days?\b)")
 
 # "Suresh ge", "Ramesh ಇಂದ": the name is what comes before these.
-NAME_MARKERS = {"ಗೆ", "ಅವರಿಗೆ", "ನಿಂದ", "ಇಂದ", "ge", "inda"}
+NAME_MARKERS = {"ಗೆ", "ಅವರಿಗೆ", "ನಿಂದ", "ಇಂದ", "ge", "inda", "ko", "ne", "se"}
 # Words that are never part of a customer's name
 FILLER_WORDS = NAME_MARKERS | {
     "ಅವರು", "ಅವರ", "ರೂ", "ಮಾಡಿದ್ರು", "ಮಾಡಿದರು", "ಫೋನ್", "ಪೇ", "from", "to", "for", "of", "rs", "rupees",
     "rupee", "phone", "pe", "pay", "google", "₹", "add", "write", "record", "new", "amount", "back",
     "gave", "give", "owes", "owe", "must", "should", "is", "was", "has", "a", "an", "the", "i", "he",
-    "she", "they", "please", "sir"}
+    "she", "they", "please", "sir", "goods", "worth"}
 FILLER_STEMS = ("ರೂಪಾಯಿ", "ಇವತ್ತ", "ಬರೆ", "ಕೊಟ್ಟ", "ಕೊಡಬೇಕ", "ಕೊಡ್ಬೇಕ")
 # "Lakshmi bought rice 380": we cannot tell the name from the goods, so we give no name.
 TOOK_WORDS = {"took", "bought", "rice", "sugar", "oil", "ಅಕ್ಕಿ", "ಸಕ್ಕರೆ", "ಎಣ್ಣೆ", "ಬೇಳೆ"}
 TOOK_STEMS = ("ತಗೊಂಡ", "ತೆಗೆದುಕೊಂಡ")
+# "Suresh took 500": with nothing between this verb and the amount, the name is clear.
+TOOK_BEFORE_AMOUNT = {"took", "bought"}
 MAX_NAME_WORDS = 2
+# "500 credit to Suresh": these words point at a name, but only for this kind of entry.
+NAME_AFTER_AMOUNT = {"to": "credit", "for": "credit", "from": "payment"}
+MINUS_AMOUNT = re.compile(r"(?<!\S)[-−](?=(?:₹|rs\.?)?\d)", re.IGNORECASE)
 # Money that SHOULD move, or that the shop itself gave, is not a payment received.
 NOT_RECEIVED_WORDS, NOT_RECEIVED_STEMS = {"must", "should", "gave", "ಕೊಟ್ಟೆ"}, ("ಕೊಡಬೇಕ", "ಕೊಡ್ಬೇಕ")
 
@@ -129,6 +134,8 @@ def _entry_name(words: list[str]) -> str | None:
     marker = next((i for i, word in enumerate(words) if word.lower() in NAME_MARKERS), None)
     if marker:                       # "ಸುರೇಶ್ ಗೆ ಅಕ್ಕಿ 380": stop at "ಗೆ"
         words = words[:marker]
+    if words and words[-1].lower() in TOOK_BEFORE_AMOUNT:
+        words = words[:-1]
     if _any(words, TOOK_WORDS, TOOK_STEMS):
         return None
     not_names = (FILLER_WORDS | CREDIT_WORDS | PAYMENT_WORDS | SALE_WORDS | CASH_WORDS
@@ -136,6 +143,29 @@ def _entry_name(words: list[str]) -> str | None:
     stems = (FILLER_STEMS + PAYMENT_STEMS + SALE_STEMS + CASH_STEMS + PROMISE_STEMS
              + tuple(stem for stem, _ in DUE_STEMS))
     return _name_from(words, not_names, stems)
+
+
+def _name_after(before: list[str], after: list[str]) -> str | None:
+    """
+    The name in "500 credit Suresh" or "200 payment from Ramesh". Used only when
+    nothing before the amount could be a name. Cautious on purpose: the name must
+    be the last one or two words, start with a capital letter, and follow either
+    a credit word or a pointing word that fits the kind of entry. Every other
+    word must be one we know.
+    """
+    known = FILLER_WORDS | CREDIT_WORDS | PAYMENT_WORDS | {"on"}
+    if not all(word.lower() in known for word in before):
+        return None
+    start = len(after)
+    while start and after[start - 1][0].isupper() and not _matches(after[start - 1], known | TOOK_WORDS | set(DUE_WORDS)):
+        start -= 1
+    lead, name = after[:start], after[start:]
+    if not lead or not 1 <= len(name) <= MAX_NAME_WORDS or not all(word.lower() in known for word in lead):
+        return None
+    kind = _entry_kind(before + lead, None)
+    pointer = lead[-1].lower()
+    fits = (pointer in CREDIT_WORDS and kind == "credit") or NAME_AFTER_AMOUNT.get(pointer) == kind
+    return " ".join(name) if fits else None
 
 
 def _entry_kind(words: list[str], name: str | None, promised: bool = False) -> str:
@@ -211,7 +241,9 @@ def _read_entries(text: str) -> list[dict]:
             continue
 
         amount, position = _amount_in(words)
-        name = _entry_name(words[:position])
+        if MINUS_AMOUNT.search(part):       # never turn "-500" into 500
+            amount = None
+        name = _entry_name(words[:position]) or _name_after(words[:position], words[position + 1:])
         kind = _entry_kind(words, name, promised=due is not None)
         entries.append({"kind": kind, "customer": None if kind == "sale" else name, "amount": amount,
                         "due": due if kind == "credit" else None, "note": None})

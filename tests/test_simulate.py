@@ -108,6 +108,7 @@ def test_a_reply_without_buttons_is_just_the_text():
 def server_side(tmp_path, monkeypatch):
     monkeypatch.setattr(db, "DB_PATH", str(tmp_path / "test.db"))
     monkeypatch.setenv("AUDIO_DIR", str(tmp_path / "audio"))
+    monkeypatch.setattr(whatsapp.config, "ALLOW_SIM_WEBHOOK", True)   # what a simulate.py user sets
     db.init_db()
     sent = []
     monkeypatch.setattr(whatsapp, "send_text", lambda to, body: sent.append((body, None)) or f"sim.{len(sent)}")

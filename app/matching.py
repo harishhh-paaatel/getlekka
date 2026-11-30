@@ -12,7 +12,7 @@ The rules, in order (resolve_customer):
   3. Nobody is even close                            -> "new"    (create a new customer)
 
 "Could be him" (could_be_same_person) means one of:
-  - the first word is the same    "Suresh"  vs  "Suresh milk"  vs  "Suresh tailor"
+  - they have a word in common    "Suresh"  vs  "Suresh milk"  vs  "tailor Suresh"
   - the spelling is very close    "ಸುರೇಶ"  vs  "ಸುರೇಶ್"  (the same Kannada name written
                                   with and without the final ್)
 
@@ -69,13 +69,13 @@ def tidy_name(name: str) -> str:
 def could_be_same_person(key_a: str, key_b: str) -> bool:
     """
     Do these two cleaned names (ledger.clean_name) possibly belong to one person?
-    Same name, same first word, or a spelling that is almost the same.
+    Same name, a word in common, or a spelling that is almost the same.
     """
     if not key_a or not key_b:
         return False
     if key_a == key_b:
         return True
-    if key_a.split()[0] == key_b.split()[0]:
+    if set(key_a.split()) & set(key_b.split()):
         return True
     return SequenceMatcher(None, key_a, key_b).ratio() >= NEAR_MATCH_RATIO
 
